@@ -20,8 +20,8 @@ describe('enrollment', () => {
     expect(issues(enrollmentSchema.safeParse({ description: 'x'.repeat(257) }))).toEqual({
       description: 'tooLong',
     });
-    expect(toEnrollmentPayload({ description: ' Desk source de Cholet ' })).toEqual({
-      description: 'Desk source de Cholet',
+    expect(toEnrollmentPayload({ description: ' Cholet substation ' })).toEqual({
+      description: 'Cholet substation',
     });
   });
 });

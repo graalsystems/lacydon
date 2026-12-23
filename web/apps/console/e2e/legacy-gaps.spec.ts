@@ -153,7 +153,7 @@ test.describe('SQL warehouses', () => {
     await signIn(page, `/${TENANT}/sql`);
     await page.getByTestId('resource-list-primary-action').first().click();
     await atPath(page, `/${TENANT}/sql/new`);
-    await page.locator('#field-name').fill('referentiel-desks');
+    await page.locator('#field-name').fill('substation-registry');
     await choose(page, 'engine', 'PostgreSQL');
     // Existing database: the default hosting (ADR 0100 adds "Managed by graal").
     await expect(page.locator('#field-hosting')).toContainText('Base existante');

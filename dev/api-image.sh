@@ -421,12 +421,12 @@ log "container $SECRET_OR_NAME started (image graal-api:$TAG) — waiting for $P
 # binding again. The pods reach the API through the node's published port: we do not accept going through the
 # container address.
 WAIT_TIMEOUT="${GRAAL_API_READY_TIMEOUT:-300}"; GRACE="${GRAAL_API_PORT_GRACE:-20}"
-DEBUT=$SECONDS; code=000; body=""; expires=0; silent_since=""; restarts=0; code_ctr=000
+START=$SECONDS; code=000; body=""; expires=0; silent_since=""; restarts=0; code_ctr=000
 port_state() {
   log "published port $PORT: $(docker port "$SECRET_OR_NAME" 8080/tcp 2>/dev/null | tr '\n' ' ')"
   log "  DNAT: $(iptables -t nat -S DOCKER 2>/dev/null | grep -c -- "--dport $PORT ") rule(s); docker-proxy: $(pgrep -fc -- "-host-port $PORT " 2>/dev/null || true)"
 }
-while [ $((SECONDS - DEBUT)) -lt "$WAIT_TIMEOUT" ]; do
+while [ $((SECONDS - START)) -lt "$WAIT_TIMEOUT" ]; do
   body="$(curl -sS --max-time 5 -w '\n%{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || printf '\n000')"
   code="${body##*$'\n'}"; body="${body%$'\n'*}"
   [ "$code" = "200" ] && break
@@ -451,9 +451,9 @@ while [ $((SECONDS - DEBUT)) -lt "$WAIT_TIMEOUT" ]; do
 done
 if [ "$code" != "200" ]; then
   docker logs --tail 60 "$SECRET_OR_NAME"; port_state
-  die "$PROBE ≠ 200 after $((SECONDS - DEBUT)) s (last code $code, $expires call(s) without a response in 5 s, container address: $code_ctr, body: ${body:0:300}) — GRAAL_API_READY_TIMEOUT to wait longer"
+  die "$PROBE ≠ 200 after $((SECONDS - START)) s (last code $code, $expires call(s) without a response in 5 s, container address: $code_ctr, body: ${body:0:300}) — GRAAL_API_READY_TIMEOUT to wait longer"
 fi
-log "readiness 200 in $((SECONDS - DEBUT)) s"
+log "readiness 200 in $((SECONDS - START)) s"
 # The aggregate, so as to hide nothing: it may be DOWN while readiness is UP (`mail`
 # indicator, for instance). This is information, not a failure.
 # ⚠️ Do NOT test for the presence of the string `"status":"UP"` in the body: it is ALWAYS there,

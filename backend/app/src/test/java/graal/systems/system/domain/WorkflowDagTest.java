@@ -44,14 +44,14 @@ public class WorkflowDagTest {
     @Test
     @DisplayName("a step only starts when ALL its dependencies have succeeded")
     void dependencies() {
-        WorkflowDag dag = WorkflowDag.of(workflow(task(new StartTask(), "debut"), job("a", "debut"), job("b", "debut"),
+        WorkflowDag dag = WorkflowDag.of(workflow(task(new StartTask(), "start"), job("a", "start"), job("b", "start"),
                 job("c", "a", "b"), task(new EndTask(), "end", "c")));
-        assertThat(dag.ready(Set.of(), Set.of())).extracting(Task::getName).containsExactly("debut");
-        assertThat(dag.ready(Set.of("debut"), Set.of("debut"))).extracting(Task::getName).containsExactly("a", "b");
-        assertThat(dag.ready(Set.of("debut", "a"), Set.of("debut", "a", "b"))).as("b not finished: c waits").isEmpty();
-        assertThat(dag.ready(Set.of("debut", "a", "b"), Set.of("debut", "a", "b"))).extracting(Task::getName).containsExactly("c");
-        assertThat(dag.complete(Set.of("debut", "a", "b", "c"))).isFalse();
-        assertThat(dag.complete(Set.of("debut", "a", "b", "c", "end"))).isTrue();
+        assertThat(dag.ready(Set.of(), Set.of())).extracting(Task::getName).containsExactly("start");
+        assertThat(dag.ready(Set.of("start"), Set.of("start"))).extracting(Task::getName).containsExactly("a", "b");
+        assertThat(dag.ready(Set.of("start", "a"), Set.of("start", "a", "b"))).as("b not finished: c waits").isEmpty();
+        assertThat(dag.ready(Set.of("start", "a", "b"), Set.of("start", "a", "b"))).extracting(Task::getName).containsExactly("c");
+        assertThat(dag.complete(Set.of("start", "a", "b", "c"))).isFalse();
+        assertThat(dag.complete(Set.of("start", "a", "b", "c", "end"))).isTrue();
     }
 
     public static ScriptTask script(String name, String script, String... depends) {
@@ -87,7 +87,7 @@ public class WorkflowDagTest {
     @Test
     @DisplayName("2026-10-19: the seven types of the contract are accepted, no more 501 workflow-task/<x>")
     void allAdmittedTypes() {
-        Workflow wf = workflow(task(new StartTask(), "debut"), job("a", "debut"), script("s", "echo ok", "a"),
+        Workflow wf = workflow(task(new StartTask(), "start"), job("a", "start"), script("s", "echo ok", "a"),
                 waitFor("w", 30, "s"), condition("c", "steps.a.status == 'succeeded'", "w"),
                 sub("sw", "wf-child", "c"), error("e", "boum", "c"), task(new EndTask(), "end", "sw"));
         wf.setId("wf-parent");

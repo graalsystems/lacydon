@@ -79,13 +79,13 @@ def main() -> int:
         return 1
     wid = created_items[0]
     try:
-        debut, status = time.time(), None
-        while time.time() - debut < a.wait_s:
+        started, status = time.time(), None
+        while time.time() - started < a.wait_s:
             status = api.get(f"/workspaces/{wid}", "workspace").get("status")
             if status == "running":
                 break
             time.sleep(10)
-        if not verdict("space running", status == "running", f"{int(time.time() - debut)} s, status {status}"):
+        if not verdict("space running", status == "running", f"{int(time.time() - started)} s, status {status}"):
             return 1
 
         token = api._access_token()

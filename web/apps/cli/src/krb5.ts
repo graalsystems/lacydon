@@ -275,7 +275,7 @@ export async function checkK5tls(options: { pkinitCheck: boolean; kinitPath?: st
 
 /**
  * MIT krb5 ≥ 1.13 with PKINIT, otherwise a clear message. Heimdal (macOS) and native Windows: out of scope
- * for v1 (ADR 0114, "Desk" row: v1.1).
+ * for v1 (ADR 0114, "Workstation" row: v1.1).
  */
 export async function checkKerberos(
   ctx: Context,

@@ -319,7 +319,7 @@ describe('mocks L5 — comportements', () => {
   });
 
   it('enrollment: a PKCS#12 store (base64) issued, the enrollment listed as pending, then revocable', async () => {
-    const created = await post('/enrollments', 'enrollment', { description: 'Desk source de Cholet' });
+    const created = await post('/enrollments', 'enrollment', { description: 'Cholet substation' });
     expect(created.status).toBe(201);
     expect(String(created.body?.['device_certificate'])).toMatch(/^[A-Za-z0-9+/]+=*$/u);
     const id = String(created.body?.['id']);

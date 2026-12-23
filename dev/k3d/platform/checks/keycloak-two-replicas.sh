@@ -136,7 +136,7 @@ echo "$PROBE_PID" >> "$PIDS"
 sleep 5
 
 # ── K3 + K4: eviction of one, refusal of the other, return, then eviction of the other ──────────────
-DEBUT="$(date -u +%H:%M:%S)"
+START="$(date -u +%H:%M:%S)"
 e1="$(evict "${KC[0]}")"
 sleep 1
 e2="$(evict "${KC[1]}")"
@@ -155,7 +155,7 @@ END_TIME="$(date -u +%H:%M:%S)"
 total="$(wc -l < "$PROBE")"; ko="$(awk '$3 != 200' "$PROBE" | wc -l)"
 codes="$(awk '$3 != 200 {print $2"×"$3}' "$PROBE" | sort | uniq -c | awk '{printf "%s %s ", $1, $2}')"
 verdict "$([ "$total" -gt 40 ] && [ "$ko" -eq 0 ] && echo 0 || echo 1)" \
-  "K4 no outage from $DEBUT to $END_TIME UTC: $ko failure(s) out of $total requests (machine tokens + logins)${codes:+ — $codes}"
+  "K4 no outage from $START to $END_TIME UTC: $ko failure(s) out of $total requests (machine tokens + logins)${codes:+ — $codes}"
 
 # ── K5: the session from BEFORE is still valid ─────────────────────────────────────────────────
 if [ -s "$TMP/refresh" ]; then

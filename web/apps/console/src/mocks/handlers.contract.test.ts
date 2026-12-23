@@ -982,7 +982,7 @@ const CASES: Case[] = [
     name: 'create an API token',
     method: 'POST',
     path: '/applications',
-    body: accessForms.toTokenPayload({ name: 'desk-yanis', description: '' }),
+    body: accessForms.toTokenPayload({ name: 'yanis-workstation', description: '' }),
     contentType: vnd('application'),
     status: 201,
   },

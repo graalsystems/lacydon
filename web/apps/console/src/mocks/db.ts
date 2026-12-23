@@ -1636,11 +1636,11 @@ const DEMO_SECRET = (name: string) => `dummy-value-${name}`;
 const SEED_APPLICATIONS: ContractApplication[] = [
   {
     id: 'app_desk_camille',
-    name: 'desk-camille',
+    name: 'camille-workstation',
     description: 'Camille’s local scripts and notebooks.',
     user_id: CURRENT_USER.id,
-    remote_application_id: 'kc-client-desk-camille',
-    remote_application_secret: DEMO_SECRET('desk-camille'),
+    remote_application_id: 'kc-client-camille-workstation',
+    remote_application_secret: DEMO_SECRET('camille-workstation'),
     created: daysAgo(20),
     updated: daysAgo(20),
   },

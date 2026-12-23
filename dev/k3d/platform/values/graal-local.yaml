@@ -140,7 +140,7 @@ console:
   env:
     oidcBaseUrl: "https://identity.graal.localhost"
     mcpUrl: "https://mcp.graal.localhost"
-    hostingLabel: "desk local (k3d)"
+    hostingLabel: "local workstation (k3d)"
     hostingCountry: "FR"
 
 # The MCP server, built on the workstation (`build-images.sh mcp`): without this it pulled

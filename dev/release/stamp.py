@@ -42,7 +42,7 @@ def comment(line: str) -> bool:
     return line.lstrip().startswith("#")
 
 
-def estampiller_graal(text_value: str, tags: dict, registry: str, digests: dict, seen_keys: set, gaps: list) -> str:
+def stamp_graal(text_value: str, tags: dict, registry: str, digests: dict, seen_keys: set, gaps: list) -> str:
     lines = text_value.split("\n")
     output: list[str] = []
     block: tuple[str, str] | None = None  # (indentation of the image block, repository) while at it
@@ -91,7 +91,7 @@ def estampiller_graal(text_value: str, tags: dict, registry: str, digests: dict,
     return "\n".join(output)
 
 
-def estampiller_keycloak(text_value: str, version: str, registry: str, digests: dict, seen_keys: set, gaps: list) -> str:
+def stamp_keycloak(text_value: str, version: str, registry: str, digests: dict, seen_keys: set, gaps: list) -> str:
     depot = "graal-runtime/keycloak"
     if depot not in digests:
         gaps.append(depot)
@@ -112,7 +112,7 @@ def estampiller_keycloak(text_value: str, version: str, registry: str, digests: 
     return "\n".join(lines)
 
 
-def estampiller_chart_yaml(text_value: str, version: str, app_version: bool) -> str:
+def stamp_chart_yaml(text_value: str, version: str, app_version: bool) -> str:
     text_value = re.sub(r"(?m)^version:.*$", f"version: {version}", text_value)
     if app_version:
         text_value = re.sub(r"(?m)^appVersion:.*$", f'appVersion: "{version}"', text_value)
@@ -143,12 +143,12 @@ def main() -> int:
     seen_keys: set[str] = set()
     gaps: list[str] = []
     file_list = {
-        "deploy/graal/values.yaml": lambda t: estampiller_graal(t, tags, a.registry, digests, seen_keys, gaps),
-        "deploy/keycloak/values.yaml": lambda t: estampiller_keycloak(t, a.version, a.registry, digests, seen_keys, gaps),
-        "deploy/graal/Chart.yaml": lambda t: estampiller_chart_yaml(t, a.version, True),
-        "deploy/keycloak/Chart.yaml": lambda t: estampiller_chart_yaml(t, a.version, False),
-        "deploy/postgres/Chart.yaml": lambda t: estampiller_chart_yaml(t, a.version, False),
-        "deploy/graal-runtime/Chart.yaml": lambda t: estampiller_chart_yaml(t, a.version, False),
+        "deploy/graal/values.yaml": lambda t: stamp_graal(t, tags, a.registry, digests, seen_keys, gaps),
+        "deploy/keycloak/values.yaml": lambda t: stamp_keycloak(t, a.version, a.registry, digests, seen_keys, gaps),
+        "deploy/graal/Chart.yaml": lambda t: stamp_chart_yaml(t, a.version, True),
+        "deploy/keycloak/Chart.yaml": lambda t: stamp_chart_yaml(t, a.version, False),
+        "deploy/postgres/Chart.yaml": lambda t: stamp_chart_yaml(t, a.version, False),
+        "deploy/graal-runtime/Chart.yaml": lambda t: stamp_chart_yaml(t, a.version, False),
     }
     new_items = {file_or_url_path: f((a.root / file_or_url_path).read_text()) for file_or_url_path, f in file_list.items()}
     if "global.imageRegistry" not in seen_keys:

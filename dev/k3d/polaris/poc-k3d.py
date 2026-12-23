@@ -339,8 +339,8 @@ def scenario(args, cfg, ctx, cleanup: dict) -> Api:
 
     # ── Criterion 1: register ────────────────────────────────────────────────────────────────────
     before = int((DATA / "objects-before").read_text().strip())
-    debut = sh("docker", "inspect", container_spec, "-f", "{{.State.StartedAt}}")
-    startup_time = datetime.fromisoformat(debut[:19] + "+00:00").timestamp()
+    started = sh("docker", "inspect", container_spec, "-f", "{{.State.StartedAt}}")
+    startup_time = datetime.fromisoformat(started[:19] + "+00:00").timestamp()
     jdbc = jdbc_k3d("select table_namespace || '.' || table_name from iceberg_tables where catalog_name = 'graal' order by 1").splitlines()
     dire(f"   k3d JDBC catalog: {len(jdbc)} table(s) — {', '.join(jdbc)[:300]}")
     reg = report(container_spec, startup_time, inverse=False)

@@ -43,7 +43,7 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- C8-MEDIATION:debut — by flattening 70 modules into app, Maven mediation (the nearest
+            <!-- C8-MEDIATION:start — by flattening 70 modules into app, Maven mediation (the nearest
                  wins) changes path and therefore version. Each entry below pins
                  the version that graal-api.jar embedded BEFORE the merge (BOOT-INF/lib compared to the
                  baseline by tools/c8/check.sh). Bumping a version here is a hygiene workstream, not C8. -->
@@ -79,7 +79,7 @@
                 <artifactId>commons-text</artifactId>
                 <version>1.15.0</version>
             </dependency>
-            <!-- C8-MEDIATION:fin -->
+            <!-- C8-MEDIATION:end -->
             <dependency>
                 <groupId>software.amazon.awssdk</groupId>
                 <artifactId>bom</artifactId>
@@ -407,7 +407,7 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-client</artifactId>
         </dependency>
-        <!-- C8-DEPENDANCES:debut direct external dependencies of the merged modules (tools/c8/pom.py) -->
+        <!-- C8-DEPENDENCIES:start direct external dependencies of the merged modules (tools/c8/pom.py) -->
         <!-- tenant -->
         <dependency>
             <groupId>com.cronutils</groupId>
@@ -1260,7 +1260,7 @@
             <groupId>tools.jackson.datatype</groupId>
             <artifactId>jackson-datatype-javax-money</artifactId>
         </dependency>
-        <!-- C8-DEPENDANCES:fin -->
+        <!-- C8-DEPENDENCIES:end -->
     </dependencies>
 
     <build>

@@ -59,7 +59,7 @@ def main() -> int:
     if not infra:
         kubeconfig = (a.state / "graal-native-api.kubeconfig").read_text()
         infra = ctx.api_seed.post("/infrastructures", "infrastructure", {
-            "name": INFRA_NAME, "type": "kubernetes", "country": "fr", "location": "desk local (k3d graal-rt)",
+            "name": INFRA_NAME, "type": "kubernetes", "country": "fr", "location": "local workstation (k3d graal-rt)",
             "description": "cluster k3d distinct, proof dbt/dask/ray v1.1 (dev/smoke/runtimes-v1-1.sh)",
             "target": {"type": "kubernetes", "mode": "kubeconfig", "context": "k3d-graal-native-graal-api",
                        "kubeconfig": "base64:" + base64.b64encode(kubeconfig.encode()).decode()},

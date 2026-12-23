@@ -5,8 +5,8 @@
         <job-tracker>${jobTracker}</job-tracker>
         <name-node>${nameNode}</name-node>
     </global>
-    <start to="debut"/>
-    <fork name="debut">
+    <start to="start"/>
+    <fork name="start">
         <path start="agregat"/>
         <path start="cleanup"/>
     </fork>

@@ -19,8 +19,7 @@
 #
 # Verify a published image:
 #   cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
-#     --certificate-identity
-#     "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+#     --certificate-identity "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 name: release
@@ -34,7 +33,7 @@ on:
       - dev/release/**
   workflow_dispatch:
     inputs:
-      all_names:
+      all:
         description: "Dry run, with ALL the runtimes (otherwise a sample)"
         type: boolean
         default: true
@@ -78,26 +77,26 @@ jobs:
       - id: plan
         name: version and runtimes
         env:
-          ALL_ITEMS: ${{ inputs.all }}
+          ALL: ${{ inputs.all }}
         run: |
           if [ "$PUBLISH" = true ]; then
             version="${GITHUB_REF_NAME#v}"
             echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
-              || { echo "tag $GITHUB_REF_NAME : SemVer expected (vX.Y.Z)" >&2; exit 1; }
+              || { echo "tag $GITHUB_REF_NAME: SemVer expected (vX.Y.Z)" >&2; exit 1; }
           else
             version="0.0.0-dryrun.${{ github.run_number }}"
           fi
           # Every folder of runtime-images/ that has a Dockerfile, except image-builder (built AFTER toolbox, its base).
-          all_names=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
-          if [ "$PUBLISH" = true ] || [ "$ALL_ITEMS" = true ]; then entries="$all_names"; else entries=$(printf '%s\n' toolbox kdc keycloak python); fi
+          all_runtimes=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
+          if [ "$PUBLISH" = true ] || [ "$ALL" = true ]; then entries="$all_runtimes"; else entries=$(printf '%s\n' toolbox kdc keycloak python); fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086 # intentional splitting: one runtime per word
           echo "runtimes=$(printf '%s\n' $entries | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086
-          echo "version $version ; runtimes : $(echo $entries | wc -w)"
+          echo "version $version; runtimes: $(echo $entries | wc -w)"
 
-  applis:
-    name: ${{ matrix.nom }}
+  apps:
+    name: ${{ matrix.name }}
     needs: plan
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
@@ -110,11 +109,11 @@ jobs:
         include:
           # `stage`: what the Dockerfile consumes, copied into a clean context (the built folder contains
           # node_modules or the target/ directories of 134 modules). Empty: the folder is the context.
-          - { item_name: graal-api, repository: graal/graal-api, folder: backend, dockerfile: Dockerfile, prepare: maven, stage: "Dockerfile app/target/graal-api.jar" }
-          - { item_name: graal-console, repository: graal/graal-console, folder: web/apps/console, dockerfile: docker/Dockerfile, prepare: pnpm, stage: "docker dist" }
-          - { item_name: graal-mcp, repository: graal/graal-mcp, folder: web/apps/mcp, dockerfile: Dockerfile, prepare: pnpm, script: "build:standalone", stage: "Dockerfile .dockerignore dist" }
-          - { item_name: graal-lowcode, repository: graal/graal-lowcode, folder: lowcode, dockerfile: Dockerfile }
-          - { item_name: edge-agent, repository: graal-runtime/edge-agent, folder: devices/agent, dockerfile: Dockerfile.edge-agent }
+          - { name: graal-api, repository: graal/graal-api, folder: backend, dockerfile: Dockerfile, prepare: maven, stage: "Dockerfile app/target/graal-api.jar" }
+          - { name: graal-console, repository: graal/graal-console, folder: web/apps/console, dockerfile: docker/Dockerfile, prepare: pnpm, stage: "docker dist" }
+          - { name: graal-mcp, repository: graal/graal-mcp, folder: web/apps/mcp, dockerfile: Dockerfile, prepare: pnpm, script: "build:standalone", stage: "Dockerfile .dockerignore dist" }
+          - { name: graal-lowcode, repository: graal/graal-lowcode, folder: lowcode, dockerfile: Dockerfile }
+          - { name: edge-agent, repository: graal-runtime/edge-agent, folder: devices/agent, dockerfile: Dockerfile.edge-agent }
     steps:
       # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
       # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
@@ -136,7 +135,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/**/pom.xml
       - if: matrix.prepare == 'maven'
-        name: jar de graal-api
+        name: graal-api jar
         working-directory: backend
         run: ./mvnw -B -ntp -DskipTests -pl app -am package && test -f app/target/graal-api.jar
       - if: matrix.prepare == 'pnpm'
@@ -169,17 +168,17 @@ jobs:
         run: |
           if [ -z "$STAGE" ]; then
             echo "context=$FOLDER" >> "$GITHUB_OUTPUT"
-            echo "file_path=$FOLDER/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+            echo "file=$FOLDER/$DOCKERFILE" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           ctx="$RUNNER_TEMP/context"
           mkdir -p "$ctx"
-          for file_or_url_path in $STAGE; do
-            mkdir -p "$ctx/$(dirname "$file_or_url_path")"
-            cp -a "$FOLDER/$file_or_url_path" "$ctx/$file_or_url_path"
+          for item in $STAGE; do
+            mkdir -p "$ctx/$(dirname "$item")"
+            cp -a "$FOLDER/$item" "$ctx/$item"
           done
           echo "context=$ctx" >> "$GITHUB_OUTPUT"
-          echo "file_path=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+          echo "file=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
@@ -204,8 +203,8 @@ jobs:
             org.opencontainers.image.licenses=Apache-2.0
           sbom: ${{ env.PUBLISH == 'true' }}
           provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
-          cache-from: type=gha,scope=${{ matrix.nom }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.nom }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.PUBLISH == 'true'
         with:
@@ -215,16 +214,16 @@ jobs:
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ matrix.repository }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          DEPOT: ${{ matrix.repository }}
-          SECRET_OR_NAME: ${{ matrix.nom }}
+          REPOSITORY: ${{ matrix.repository }}
+          NAME: ${{ matrix.name }}
         run: |
           # ghcr sometimes refuses a token intermittently (DENIED): three attempts.
           for trial in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
-          mkdir -p digests && jq -n --arg k "$DEPOT" --arg v "$DIGEST" '{($k): $v}' > "digests/$SECRET_OR_NAME.json"
+          mkdir -p digests && jq -n --arg k "$REPOSITORY" --arg v "$DIGEST" '{($k): $v}' > "digests/$NAME.json"
       - if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-appli-${{ matrix.nom }}
+          name: digest-app-${{ matrix.name }}
           path: digests/
           retention-days: 7
 
@@ -288,11 +287,11 @@ jobs:
         env:
           IMAGE: ${{ env.REGISTRY }}/graal-runtime/${{ matrix.runtime }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          SECRET_OR_NAME: ${{ matrix.runtime }}
+          NAME: ${{ matrix.runtime }}
         run: |
           # ghcr sometimes refuses a token intermittently (DENIED): three attempts.
           for trial in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
-          mkdir -p digests && jq -n --arg k "graal-runtime/$SECRET_OR_NAME" --arg v "$DIGEST" '{($k): $v}' > "digests/$SECRET_OR_NAME.json"
+          mkdir -p digests && jq -n --arg k "graal-runtime/$NAME" --arg v "$DIGEST" '{($k): $v}' > "digests/$NAME.json"
       - if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -373,7 +372,7 @@ jobs:
 
   copies:
     # Upstream images that the chart pulls as they are: copied by digest (the digest does not change), signed.
-    name: copies upstream
+    name: upstream copies
     needs: plan
     if: github.event_name == 'push'
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
@@ -419,9 +418,9 @@ jobs:
   charts:
     # After ALL the images: a published chart never points to a missing image.
     name: charts
-    needs: [plan, applis, runtimes, image-builder, copies]
+    needs: [plan, apps, runtimes, image-builder, copies]
     if: >-
-      !cancelled() && needs.applis.result == 'success' && needs.runtimes.result == 'success' &&
+      !cancelled() && needs.apps.result == 'success' && needs.runtimes.result == 'success' &&
       (github.event_name != 'push' || (needs.image-builder.result == 'success' && needs.copies.result == 'success'))
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
@@ -467,7 +466,7 @@ jobs:
           EOF
           fi
           jq 'length' digests.json
-      - name: estampillage
+      - name: stamp the charts
         run: python3 dev/release/stamp.py --version "$VERSION" --registry "$REGISTRY" --digests digests.json
       - name: packages
         run: |
@@ -477,7 +476,7 @@ jobs:
           helm template t dist/graal-"$VERSION".tgz -f deploy/graal/values-vanilla.example.yaml \
             --set global.imageRegistry="$REGISTRY" > /dev/null
           ls -l dist
-      - name: publication OCI
+      - name: publish to the OCI registry
         if: env.PUBLISH == 'true'
         env:
           HELM_TOKEN: ${{ secrets.GITHUB_TOKEN }}

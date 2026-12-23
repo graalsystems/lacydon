@@ -25,11 +25,11 @@ def main() -> int:
     p.add_argument("--api", required=True)
     a = p.parse_args()
     ctx = build(config.load(a.api, "graal-admin", None), Options(without_env=True), lambda _m: None)
-    debut = time.time()
+    started = time.time()
     r = httpx.get(f"{a.api}/api/v1/projects", timeout=30, headers={
         "Authorization": f"Bearer {ctx.api_user._access_token()}", "X-Tenant": "graal-admin",
         "Accept": "application/vnd.graal.systems.v1.project+json"})
-    duration = time.time() - debut
+    duration = time.time() - started
     try:
         code = r.json().get("code")
     except ValueError:

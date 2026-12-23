@@ -123,7 +123,7 @@ def sql_literal(v) -> str:
     return "'" + str(v).replace("'", "''") + "'"
 
 
-def charger_table(trino: Trino, schema: str) -> int:
+def load_table(trino: Trino, schema: str) -> int:
     import pyarrow.parquet as pq
 
     target = f'iceberg."{schema}".{TABLE}'
@@ -177,7 +177,7 @@ def main() -> int:
         return 1
     trino = Trino(key_name)
     try:
-        n = charger_table(trino, schema)
+        n = load_table(trino, schema)
     finally:
         trino.close_connection()
     print(f"✔ table iceberg.{schema}.{TABLE}: {n} rows")

@@ -636,8 +636,8 @@ port gets the agent's permissions**. `startHttp` therefore refuses to listen off
 
 Two entries, a single server, **the Claude Code agent token has not changed**:
 
-| Client                       | URL                                    | Authentication                                                                       |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ |
+| Client                       | URL                                   | Authentication                                                                       |
+| ---------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
 | Claude Code, SDK, `curl`     | `https://mcp.<domain>/mcp`            | `Authorization: Bearer <token>` (unchanged; the tenant comes from the token's realm) |
 | claude.ai (custom connector) | `https://mcp.<domain>/t/<tenant>/mcp` | OAuth 2.1 + PKCE S256, automatic discovery, **without entering a client id**         |
 

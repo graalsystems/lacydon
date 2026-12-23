@@ -33,7 +33,7 @@ trap cleanup EXIT
 [ -x "$HERE/dist/graal.mjs" ] || { echo "dist/graal.mjs missing: pnpm -C web/apps/cli build" >&2; exit 1; }
 
 workstation() { # $1 = tag, $2 = packages
-  docker build -q -t "graal-cli-desk:$1" - >/dev/null <<EOF
+  docker build -q -t "graal-cli-workstation:$1" - >/dev/null <<EOF
 FROM node:24-bookworm-slim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $2 \
  && rm -rf /var/lib/apt/lists/*
@@ -67,11 +67,11 @@ docker run --rm --name "$NET-ws" --network "$NET" --user 1000:1000 -e HOME=/home
   -e KC_DEBUG="${KC_DEBUG:-}" -e KC_ADMIN_SECRET_FILE=/proof/kc-admin -e KC_USER_SECRET_FILE=/proof/kc-user \
   -v "$HERE:/cli:ro" -v "$W/root:/proof/root:ro" -v "$W/ca.pem:/proof/ca.pem:ro" \
   -v "$W/kc-admin:/proof/kc-admin:ro" -v "$W/kc-user:/proof/kc-user:ro" \
-  graal-cli-desk:pkinit bash /cli/scripts/live-workstation.sh
+  graal-cli-workstation:pkinit bash /cli/scripts/live-workstation.sh
 
 set +e
 out="$(docker run --rm --network "$NET" --user 1000:1000 -e HOME=/home/node -v "$HERE:/cli:ro" \
-  graal-cli-desk:nopkinit node /cli/dist/graal.mjs kinit 2>&1)"
+  graal-cli-workstation:nopkinit node /cli/dist/graal.mjs kinit 2>&1)"
 code=$?
 set -e
 echo "$out" | sed 's/^/    /'

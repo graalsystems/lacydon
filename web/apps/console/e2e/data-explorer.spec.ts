@@ -75,7 +75,7 @@ test.describe('data explorer', () => {
     await signIn(page, `/${ADMIN}/streams/str_measures_desks?tab=explore`);
 
     const topics = page.getByTestId('stream-topics');
-    await expect(topics).toContainText('measurements.desks');
+    await expect(topics).toContainText('measurements.substations');
     await shoot(page, 'stream-topics');
 
     await page.getByRole('button', { name: 'Ouvrir le sujet mesures.postes' }).click();

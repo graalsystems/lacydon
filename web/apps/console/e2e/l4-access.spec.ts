@@ -115,7 +115,7 @@ test.describe('tokens and agents', () => {
     await signIn(page, `/${TENANT}/tokens`);
     const list = page.getByTestId('tokens-list');
     await expect(list.getByRole('row', { name: /agent-mcp/u })).toContainText('Agent');
-    await expect(list.getByRole('row', { name: /desk-camille/u })).toContainText('API personnel');
+    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('API personnel');
     await expect(list.getByRole('row', { name: /poste-camille/u })).toContainText('vos droits');
     await noLeak(page);
     await shoot(page, 'l4-tokens');

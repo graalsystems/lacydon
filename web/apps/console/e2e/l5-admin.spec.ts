@@ -546,7 +546,7 @@ test.describe('devices', () => {
     await expect(page.getByTestId('enrollments-list')).toContainText('Cholet');
     await expect(page.locator('#field-description')).toBeHidden();
     await page.getByTestId('enrollment-kubeconfig-toggle').click();
-    await page.locator('#field-description').fill('Desk source de Saumur, cabinet A');
+    await page.locator('#field-description').fill('Saumur substation, cabinet A');
     await page.getByTestId('enrollment-form-submit').click();
     await expect(page.getByTestId('enrollment-certificate')).toBeVisible();
     await expect(page.getByTestId('enrollment-command')).toContainText('graal-device-agent.sh enroll');

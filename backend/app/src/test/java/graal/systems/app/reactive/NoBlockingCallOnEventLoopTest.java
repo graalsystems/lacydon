@@ -181,8 +181,8 @@ class NoBlockingCallOnEventLoopTest {
         assertThat(faults).as("blocking call in an in-process bridge").isEmpty();
     }
 
-    private static String window(String[] lines, int debut, int end) {
-        return String.join("\n", List.of(lines).subList(Math.max(0, debut), Math.min(lines.length, end)));
+    private static String window(String[] lines, int start, int end) {
+        return String.join("\n", List.of(lines).subList(Math.max(0, start), Math.min(lines.length, end)));
     }
 
     private static List<Path> mainSources() throws IOException {

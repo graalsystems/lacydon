@@ -20,7 +20,7 @@ set -uo pipefail
 API=${API:-http://127.0.0.1:18290}
 . "$(cd "$(dirname "$0")" && pwd)/../../../dev/lib/common.sh"
 CTX=${K8S_CONTEXT:-k3d-graal-native} T=graal-admin
-DEPOT=${DLT_DEPOT:-https://github.com/dlt-hub/dlt} REVISION=${DLT_REVISION:-1.29.1}
+REPOSITORY=${DLT_REPOSITORY:-https://github.com/dlt-hub/dlt} REVISION=${DLT_REVISION:-1.29.1}
 TOK=$(client_credentials_token admin graal-seed "$(env_get GRAAL_SEED_CLIENT_SECRET)")
 [ -n "$TOK" ] || { echo "no token"; exit 2; }
 OWNER=$(jwt_payload "$TOK" | jq -r .azp)
@@ -63,7 +63,7 @@ if [ -n "$PROJECT" ]; then
   v D3.connection "$([ -n "$CONN" ]; echo $?)" "POST connections → $c $( [ -z "$CONN" ] && head -c 300 "$OUT")"
 fi
 if [ -n "$CONN" ]; then
-  c=$(call POST "/projects/$PROJECT/jobs" job "$(jq -nc --arg o "$OWNER" --arg d "$DEPOT" --arg r "$REVISION" --arg c "$CONN" \
+  c=$(call POST "/projects/$PROJECT/jobs" job "$(jq -nc --arg o "$OWNER" --arg d "$REPOSITORY" --arg r "$REVISION" --arg c "$CONN" \
     '{name:"native_dlt", description:"proof dlt native", owner:$o, timeout_seconds:900, max_retries:0, parameters:[],
       options:{type:"dlt", instance_type:"Standard_Development_D0_v1", repository:{type:"git", url:$d, revision:$r},
         project_dir:"dlt/_workspace/_templates/_single_file_templates", python_path:"docs",

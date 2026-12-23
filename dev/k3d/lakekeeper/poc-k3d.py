@@ -158,8 +158,8 @@ def main() -> int:
     # ── Criterion 5: registration of the JDBC tables of stack A, without copy ─────────────────────
     # graal-api is in "register" mode (poc-k3d.sh up): the periodic pass registers, without a route.
     before = int((DATA / "objects-before").read_text().strip())
-    debut = sh("docker", "inspect", container_spec, "-f", "{{.State.StartedAt}}")   # 2026-10-19T16:36:10.123456789Z
-    startup_time = datetime.fromisoformat(debut[:19] + "+00:00").timestamp()
+    started = sh("docker", "inspect", container_spec, "-f", "{{.State.StartedAt}}")   # 2026-10-19T16:36:10.123456789Z
+    startup_time = datetime.fromisoformat(started[:19] + "+00:00").timestamp()
     reg = report(container_spec, startup_time, inverse=False)
     after = rgw_objects()
     # An entry of the JDBC catalog whose metadata file no longer exists in storage (table purged

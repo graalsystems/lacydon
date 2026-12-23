@@ -307,7 +307,7 @@ type MockMessage = {
 
 const TOPICS: Record<'kafka' | 'pulsar', { name: string; partitions: number }[]> = {
   kafka: [
-    { name: 'measurements.desks', partitions: 3 },
+    { name: 'measurements.substations', partitions: 3 },
     { name: 'measurements.rejets', partitions: 1 },
   ],
   pulsar: [{ name: 'persistent://public/default/measurements', partitions: 1 }],
@@ -317,10 +317,10 @@ const TOPICS: Record<'kafka' | 'pulsar', { name: string; partitions: number }[]>
 function topicMessages(engine: 'kafka' | 'pulsar', partitions: number): MockMessage[] {
   const out: MockMessage[] = [];
   const samples = [
-    JSON.stringify({ desk: 'PS-0042', tension_kv: 20.4, ts: '2026-11-05T08:00:00Z', ok: true }),
+    JSON.stringify({ substation: 'PS-0042', voltage_kv: 20.4, ts: '2026-11-05T08:00:00Z', ok: true }),
     'manual reading: substation PS-0017, nothing to report',
     '<img src=x onerror="alert(1)"><b>not HTML</b>',
-    JSON.stringify({ desk: 'PS-0108', tension_kv: 19.8, alarmes: ['surtension', 'temperature'] }),
+    JSON.stringify({ substation: 'PS-0108', voltage_kv: 19.8, alarms: ['overvoltage', 'temperature'] }),
     `{"charge":"${'x'.repeat(4096)}`,
   ];
   samples.forEach((value, index) => {

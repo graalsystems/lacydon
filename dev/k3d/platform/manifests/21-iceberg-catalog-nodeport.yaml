@@ -9,7 +9,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: graal-iceberg-catalog-desk-local
+  name: graal-iceberg-catalog-workstation
   namespace: graal
   labels:
     app.kubernetes.io/part-of: dev-k3d-platform

@@ -150,7 +150,7 @@ describe('Access area — no secret value leaves the reads', () => {
     expect(agent.clientId).toBe(agent.resource.id);
     expect(agent.secret).toMatch(/dummy-value/u);
     expect(leaks(agent.resource)).toEqual([]);
-    const api = await createApplication({ name: 'desk-yanis' });
+    const api = await createApplication({ name: 'yanis-workstation' });
     expect(api.clientId).toBe(api.resource.id);
     expect(api.secret).toMatch(/dummy-value/u);
     expect(leaks(api.resource)).toEqual([]);
