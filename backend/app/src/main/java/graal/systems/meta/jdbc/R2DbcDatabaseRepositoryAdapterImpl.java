@@ -148,6 +148,26 @@ public class R2DbcDatabaseRepositoryAdapterImpl implements DatabaseRepositoryAda
                 .all();
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<Database> findVisibleDatabases(Tenant tenant, Layer layer, java.util.Set<String> resourceIds) {
+        if (resourceIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql("""
+                        select d.* from s_meta.database d
+                        where d.tenant_id = :tenant_id and d.layer_id = :layer_id and (d.id = any(:ids) or exists (
+                            select 1 from s_meta."table" t
+                            where t.tenant_id = d.tenant_id and t.database_id = d.id and t.id = any(:ids)))
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("layer_id", layer.getId())
+                .bind("ids", resourceIds.toArray(new String[0]))
+                .map(this.databaseMapper)
+                .all();
+    }
+
     @Override
     public Mono<Database> findDatabaseByIdOrName(Tenant tenant, Layer layer, String idOrName) {
         return this.databaseClient

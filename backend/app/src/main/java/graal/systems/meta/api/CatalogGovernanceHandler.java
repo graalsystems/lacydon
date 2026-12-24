@@ -98,7 +98,7 @@ public class CatalogGovernanceHandler {
                 request.queryParam("format").orElse(null), request.queryParam("tag").orElse(null), request.queryParam("owner").orElse(null),
                 request.queryParam("certification").orElse(null), request.queryParam("quality").orElse(null),
                 request.queryParam("classification").orElse(null), request.queryParam("column").orElse(null),
-                "true".equalsIgnoreCase(request.queryParam("include_dropped").orElse("false").strip()), java.util.List.of());
+                "true".equalsIgnoreCase(request.queryParam("include_dropped").orElse("false").strip()), graal.systems.security.rbac.GrantedResources.NONE);
     }
 
     // --- synchronisation ------------------------------------------------------------------------------

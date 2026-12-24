@@ -18,6 +18,7 @@ import graal.systems.meta.adapter.TableRepositoryAdapter;
 import graal.systems.meta.domain.MetaManager;
 import graal.systems.security.rbac.AbstractRbacService;
 import graal.systems.security.rbac.CommonRoles;
+import graal.systems.security.rbac.ResourceGrant;
 import graal.systems.security.rbac.Scope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,6 +72,13 @@ class CatalogRbacTest {
 
         Mockito.when(this.layers.findLayers(this.tenantA)).thenReturn(Flux.just(this.layerA1, this.layerA2));
         Mockito.when(this.layers.findLayerByIdOrName(this.tenantA, "a1")).thenReturn(Mono.just(this.layerA1));
+        // The SQL of the visible path is proven on PostgreSQL (CatalogTableRightsContextTest).
+        Mockito.when(this.layers.findVisibleLayers(eq(this.tenantA), any())).thenAnswer(i -> {
+            Set<String> ids = i.getArgument(1);
+            return Flux.just(this.layerA1, this.layerA2).filter(l -> ids.contains(l.getId()));
+        });
+        Mockito.when(this.databases.findVisibleDatabases(any(), any(), any())).thenReturn(Flux.empty());
+        Mockito.when(tables.findTables(any(), any(), any())).thenReturn(Flux.empty());
         Mockito.when(this.layers.findLayerByIdOrName(this.tenantB, "a1")).thenReturn(Mono.empty());
         Mockito.when(this.layers.createLayer(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         Mockito.when(this.layers.deleteLayerByIdOrName(any(), any())).thenReturn(Mono.empty());
@@ -169,6 +177,18 @@ class CatalogRbacTest {
     /** Assignments in memory, same scope as the SQL query: resource OR tenant, WITHIN the tenant. */
     static final class InMemoryRbac extends AbstractRbacService {
         private final Map<String, List<String>> permissions = new HashMap<>();
+
+        @Override
+        protected Flux<ResourceGrant> grantsOf(Tenant tenant, String principalType, String principalId, String resourceType) {
+            String prefix = tenant.getId() + "|" + principalId + "|";
+            return Flux.fromIterable(this.permissions.entrySet())
+                    .filter(e -> e.getKey().startsWith(prefix))
+                    .flatMapIterable(e -> {
+                        String[] resource = e.getKey().substring(prefix.length()).split("\\|");
+                        return e.getValue().stream().map(p -> new ResourceGrant(resource[0], resource[1], p)).toList();
+                    })
+                    .filter(g -> g.resourceType().equals(resourceType) || g.resourceType().equals("tenant"));
+        }
         final List<String> assigned = new ArrayList<>();
 
         void grant(Tenant tenant, String user, String type, String id, String permission) {

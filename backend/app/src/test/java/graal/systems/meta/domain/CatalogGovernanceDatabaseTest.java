@@ -200,7 +200,7 @@ class CatalogGovernanceDatabaseTest {
     }
 
     static TableSearchQuery query(String search, List<String> layerIds) {
-        return TableSearchQuery.text(search).withReadableLayers(layerIds);
+        return TableSearchQuery.text(search).withReadable(graal.systems.security.rbac.GrantedResources.of(layerIds));
     }
 
     // --- search ------------------------------------------------------------------------------------
@@ -272,7 +272,7 @@ class CatalogGovernanceDatabaseTest {
         TableSearchResult byColumn = block(tables.searchTables(this.tenant, query("amount", readable), 10)).get(0);
         assertThat(byColumn.getTable()).isEqualTo("ventes_2026");
         assertThat(byColumn.getMatchedFields()).containsExactly("amount_ht");
-        TableSearchQuery column = new TableSearchQuery("", null, null, null, null, null, null, null, "email", false, readable);
+        TableSearchQuery column = new TableSearchQuery("", null, null, null, null, null, null, null, "email", false, graal.systems.security.rbac.GrantedResources.of(readable));
         assertThat(block(tables.searchTables(this.tenant, column, 10))).extracting(TableSearchResult::getTable).containsExactly("clients");
         // metacharacters: "%" is searched as is, it does not mean "everything"
         assertThat(block(tables.searchTables(this.tenant, query("%", readable), 10))).isEmpty();
@@ -293,9 +293,9 @@ class CatalogGovernanceDatabaseTest {
         assertThat(facets.facets().get("owner")).containsExactly(new TableSearchFacets.FacetCount("user:u-1", 1));
         assertThat(facets.facets().get("classification")).containsExactly(new TableSearchFacets.FacetCount("pii", 1));
 
-        TableSearchQuery tagged = new TableSearchQuery("", null, null, "pii", null, null, null, null, null, false, readable);
+        TableSearchQuery tagged = new TableSearchQuery("", null, null, "pii", null, null, null, null, null, false, graal.systems.security.rbac.GrantedResources.of(readable));
         assertThat(block(tables.searchTables(this.tenant, tagged, 10))).extracting(TableSearchResult::getTable).containsExactly("clients");
-        TableSearchQuery owner = new TableSearchQuery("", null, null, null, "user:u-1", null, null, null, null, false, readable);
+        TableSearchQuery owner = new TableSearchQuery("", null, null, null, "user:u-1", null, null, null, null, false, graal.systems.security.rbac.GrantedResources.of(readable));
         assertThat(block(tables.facets(this.tenant, owner)).total()).isEqualTo(1);
 
         // read back: links and terms (with their names)
@@ -458,7 +458,7 @@ class CatalogGovernanceDatabaseTest {
 
         // a dropped table leaves the search, except with include_dropped
         assertThat(block(tables.searchTables(this.tenant, query("clients", List.of(iceberg.getId())), 10))).isEmpty();
-        TableSearchQuery withDropped = new TableSearchQuery("clients", null, null, null, null, null, null, null, null, true, List.of(iceberg.getId()));
+        TableSearchQuery withDropped = new TableSearchQuery("clients", null, null, null, null, null, null, null, null, true, graal.systems.security.rbac.GrantedResources.of(List.of(iceberg.getId())));
         assertThat(block(tables.searchTables(this.tenant, withDropped, 10))).extracting(TableSearchResult::getStatus).containsExactly("dropped");
 
         // the table comes back: active again; and an isolated event is enough (path of the REST catalog)
