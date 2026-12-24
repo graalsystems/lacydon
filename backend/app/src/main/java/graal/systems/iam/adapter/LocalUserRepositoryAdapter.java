@@ -43,4 +43,7 @@ public interface LocalUserRepositoryAdapter {
     Mono<User> findUserByRemoteUserId(Tenant tenant, String externalUserId);
 
     Flux<User> findUsersByRemoteUserIds(Tenant tenant, List<String> remoteUserIds);
+
+    /** Those of {@code ids} that exist in the tenant, in no particular order. */
+    Flux<User> findUsersByIds(Tenant tenant, List<String> ids);
 }
