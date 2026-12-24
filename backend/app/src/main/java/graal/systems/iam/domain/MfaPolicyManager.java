@@ -87,15 +87,20 @@ public class MfaPolicyManager implements MfaPolicyManagerInputPort {
 
     @Override
     public Mono<Void> resyncAdministrators(Tenant tenant) {
-        return this.remoteMfaPolicyAdapter.findPolicy(tenant)
-                .filter(current -> MfaPolicy.ADMINS.equals(current.policy()))
-                .flatMap(current -> this.mfaAdministratorsAdapter.findAdministratorAccounts(tenant).collectList()
-                        .flatMap(accounts -> this.remoteMfaPolicyAdapter.applyPolicy(tenant, current, accounts)))
+        return applyToAdministrators(tenant)
                 .onErrorResume(e -> {
                     log.warn("Resync of two-factor authentication for the administrators of {} not done ({})", tenant.getId(),
                             e.getClass().getSimpleName());
                     return Mono.empty();
-                })
+                });
+    }
+
+    /** {@link #resyncAdministrators} for a caller that retries: the failure is its to see. */
+    Mono<Void> applyToAdministrators(Tenant tenant) {
+        return this.remoteMfaPolicyAdapter.findPolicy(tenant)
+                .filter(current -> MfaPolicy.ADMINS.equals(current.policy()))
+                .flatMap(current -> this.mfaAdministratorsAdapter.findAdministratorAccounts(tenant).collectList()
+                        .flatMap(accounts -> this.remoteMfaPolicyAdapter.applyPolicy(tenant, current, accounts)))
                 .then();
     }
 }
