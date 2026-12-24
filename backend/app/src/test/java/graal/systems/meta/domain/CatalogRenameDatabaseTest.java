@@ -15,6 +15,10 @@ import graal.systems.core.Tenant;
 import graal.systems.core.catalog.EngineColumn;
 import graal.systems.core.catalog.EngineTable;
 import graal.systems.meta.CatalogSynchronization;
+import graal.systems.meta.adapter.FieldRepositoryAdapter;
+import graal.systems.meta.adapter.TableRepositoryAdapter;
+import graal.systems.meta.adapter.TechnicalCatalogAdapter;
+import graal.systems.security.rbac.RbacService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.r2dbc.connection.R2dbcTransactionManager;
+import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +44,7 @@ import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.fields;
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.layers;
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.tables;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 /**
  * A table or a column renamed in the engine keeps its row, hence its governance, against a real
@@ -61,6 +70,7 @@ class CatalogRenameDatabaseTest {
         this.tenant = this.catalog.tenant;
         this.engine = new CatalogGovernanceDatabaseTest.FakeEngine();
         this.sync = this.catalog.manager(this.engine);
+        this.sync.setTransactionManager(new R2dbcTransactionManager(client.getConnectionFactory()));
         this.ns = this.engine.namespace(this.tenant);
     }
 
@@ -216,10 +226,15 @@ class CatalogRenameDatabaseTest {
             }
             if (windows.contains("1")) {
                 pass(email("customers__dbt_backup", uuid), email("customers__dbt_tmp", next));
+                if (run == 0) {
+                    // nothing holds the backup name yet: the row followed the table there, and returns below
+                    assertThat(row("customers__dbt_backup").getId()).isEqualTo(id);
+                }
             }
             if (windows.contains("2")) {
                 pass(email("customers__dbt_backup", uuid), email("customers", next));
                 assertGovernanceKept(id);
+                assertThat(column(row("customers__dbt_backup"), "email").getClassification()).isEqualTo("pii");
             }
             pass(email("customers", next));
             assertGovernanceKept(id);
@@ -439,5 +454,85 @@ class CatalogRenameDatabaseTest {
         block(this.sync.onTableChanged(this.tenant, this.ns, "s"));
         assertThat(row("s").getId()).isEqualTo(id);
         assertThat(row("r").getId()).isNotEqualTo(id);
+    }
+
+    /** A manager whose writes of one kind fail once, on the real database and in its transactions. */
+    CatalogSyncManager failingOnce(TableRepositoryAdapter tableWrites, FieldRepositoryAdapter fieldWrites) {
+        DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("engine", this.engine);
+        CatalogSyncManager manager = new CatalogSyncManager(factory.getBeanProvider(TechnicalCatalogAdapter.class), layers, databases,
+                tableWrites, fieldWrites, CatalogGovernanceDatabaseTest.state, Mockito.mock(RbacService.class), NOW);
+        manager.setTransactionManager(new R2dbcTransactionManager(client.getConnectionFactory()));
+        return manager;
+    }
+
+    @Test
+    @DisplayName("a classification that cannot be written rolls the tables back; the next pass gives it")
+    void classificationFailure() {
+        String uuid = uuid();
+        String id = customers(uuid);
+        Table before = row("customers");
+        FieldRepositoryAdapter spy = Mockito.spy(fields);
+        Mockito.doReturn(Mono.error(new IllegalStateException("cannot write"))).doCallRealMethod()
+                .when(spy).raiseClassification(any(), any(), any(), any(), any(), any());
+        this.sync = failingOnce(tables, spy);
+        EngineTable replacement = email("customers", uuid());
+        this.engine.tables.clear();
+        this.engine.tables.addAll(List.of(replacement, email("customers_old", uuid)));
+
+        assertThat(block(this.sync.reconcile(this.tenant, CatalogSynchronization.MANUAL)).status()).isEqualTo(CatalogSynchronization.FAILED);
+
+        assertThat(rows()).hasSize(1);
+        Table after = row("customers");
+        assertThat(after.getId()).isEqualTo(id);
+        assertThat(after.getEngineUuid()).isEqualTo(before.getEngineUuid());
+        assertThat(after.getEngineMetadataLocation()).isEqualTo(before.getEngineMetadataLocation());
+
+        pass(replacement, email("customers_old", uuid));
+        assertGovernanceKept(id);
+        assertBareButClassified("customers_old", "email", id);
+    }
+
+    @Test
+    @DisplayName("a column that cannot be written leaves the renamed table under its former name, metadata included")
+    void columnFailureRollsTheRenameBack() {
+        String uuid = uuid();
+        String id = customers(uuid);
+        Table before = row("customers");
+        FieldRepositoryAdapter spy = Mockito.spy(fields);
+        Mockito.doReturn(Mono.error(new IllegalStateException("cannot write"))).doCallRealMethod()
+                .when(spy).createField(any(), any(), any(), any(), any());
+        this.sync = failingOnce(tables, spy);
+        EngineTable renamed = table("clients", uuid, "m2", column(1, "email", "string"), column(2, "added", "string"));
+        this.engine.tables.clear();
+        this.engine.tables.add(renamed);
+
+        assertThat(block(this.sync.reconcile(this.tenant, CatalogSynchronization.MANUAL)).status()).isEqualTo(CatalogSynchronization.FAILED);
+
+        assertThat(rows()).extracting(Table::getTechnicalName).containsExactly("customers");
+        assertThat(row("customers").getEngineMetadataLocation()).isEqualTo(before.getEngineMetadataLocation());
+
+        pass(renamed);
+        assertThat(row("clients").getId()).isEqualTo(id);
+        assertThat(columns(row("clients"))).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("an unreadable table keeps its row and its columns as they were last read")
+    void unreadableTable() {
+        String uuid = uuid();
+        String id = customers(uuid);
+        Table before = row("customers");
+
+        CatalogSynchronization report = pass(new EngineTable(this.ns, "customers", null, null, null, null, null, null, Map.of()));
+
+        assertThat(report.tablesUnchanged()).isEqualTo(1);
+        assertThat(report.fieldsDropped()).isZero();
+        assertGovernanceKept(id);
+        Table after = row("customers");
+        assertThat(column(after, "email").getStatus()).isEqualTo("active");
+        assertThat(after.getFormat()).isEqualTo(before.getFormat());
+        assertThat(after.getUri()).isEqualTo(before.getUri());
+        assertThat(after.getEngineMetadataLocation()).isEqualTo(before.getEngineMetadataLocation());
     }
 }
