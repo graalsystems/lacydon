@@ -21,7 +21,7 @@ page; [The two products](/en/docs/products) says how the two platforms complemen
 | **6. Notebooks**                   | Jupyter, VS Code and RStudio in the browser, SSO, code assistant                              | [Notebooks](/en/platform/notebooks)                                               | [Workspaces](/en/docs/data-platform/workspaces)                                                                       |
 | **7. ML and generative AI**        | Experiments, model registry, serving, drift, LLM gateway, RAG                                 | [Machine learning](/en/platform/ml) · [Generative AI](/en/platform/generative-ai) | [Machine learning](/en/docs/data-platform/ml)                                                                         |
 | **8. AI agents and governance**    | MCP server, service accounts, human approval, SSO, RBAC, audit, costs                         | [AI agents](/en/ai-agents) · [Governance](/en/platform/governance)                | [AI agents (MCP)](/en/docs/data-platform/mcp) · [Roles and permissions](/en/docs/data-platform/roles-and-permissions) |
-| **9. Deployment and operations**   | Helm chart, high availability, offline, OpenShift, GitOps, observability, multi-tenancy       | [Deployment](/en/deployment) · [Architecture](/en/architecture)                   | [Installation](/en/docs/data-platform/installation) · [Architecture](/en/docs/data-platform/architecture)             |
+| **9. Deployment and operations**   | Helm chart, API replicas, offline, OpenShift, GitOps, observability, multi-tenancy            | [Deployment](/en/deployment) · [Architecture](/en/architecture)                   | [Installation](/en/docs/data-platform/installation) · [Architecture](/en/docs/data-platform/architecture)             |
 | **10. Openness and reversibility** | Exported code, open formats, open source code (Apache 2.0), OpenAPI REST API, MLflow API, MCP | [Sovereignty](/en/sovereignty)                                                    | [REST API](/en/docs/data-platform/api) · [Sovereignty and architecture](/en/docs/data-platform/sovereignty)           |
 
 ## Family by family
@@ -59,8 +59,8 @@ dataset documentation.
 ### 6. Notebooks and workspaces
 
 **Jupyter**, **VS Code** and **RStudio** in the browser, behind the same authentication as the
-console, with access to the project's tables and buckets and a code assistant connected to a model
-hosted on your side.
+console, with access to the project's tables and buckets. The console also has a code assistant,
+which uses the language model your installation or your tenant configures.
 
 ### 7. ML and generative AI
 
@@ -78,16 +78,27 @@ encrypted secrets, quotas and costs per project.
 ### 9. Deployment and operations
 
 A Helm chart, installed on your Kubernetes or your OpenShift, on premises, in a private cloud or
-with a SecNumCloud-qualified or HDS-certified hosting provider, including offline. High
-availability, GitOps, Prometheus metrics, OpenTelemetry, backup and restore, one realm per tenant,
-white labelling.
+with a SecNumCloud-qualified or HDS-certified hosting provider, including offline. GitOps,
+Prometheus metrics, OpenTelemetry, one realm per tenant, white labelling.
+
+The API can run as several replicas, which coordinate through the platform's PostgreSQL database:
+one of them is elected there for the background work that must not run twice. The chart installs one
+replica by default.
+
+Backup stops at the platform's own PostgreSQL database (tenants, projects, rights, identities, table
+catalog): it can be recovered to a point in time when it is deployed with the project's PostgreSQL
+chart and the operator of your installation has configured its backup storage. The platform offers
+no backup or restore of your buckets (files and table data), your databases or your data stores, and
+no restore of a single tenant. The one related setting: an adopted PostgreSQL cluster can be given
+its own archive storage.
 
 ### 10. Openness and reversibility
 
 Pipeline code is exported, data stays in open formats (Parquet, Iceberg, S3, SQL), the Data
 Platform's code is **open source, under the Apache 2.0 license**, and everything the console does
 goes through a **REST API described in OpenAPI**. On top of that: the MLflow API, the MCP protocol,
-Git versioning of projects, a Terraform provider and a command line.
+jobs that pull their code from a Git repository (dbt, dlt, dbmate, SAS), a Terraform provider and a
+command line.
 
 ## If you arrive here from an old link
 
