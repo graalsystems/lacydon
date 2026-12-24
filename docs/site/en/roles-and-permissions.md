@@ -85,6 +85,15 @@ curl -s -X DELETE "$GRAAL_API/assignments/<id>" \
   -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT"
 ```
 
+## A right that ends on its own
+
+An assignment can carry an end date: `expires_at` on `POST /assignments`, or the **Until** field of the
+console. From that instant it grants nothing. It stays listed, marked as expired, for whoever manages
+it, and is deleted 90 days later by default. Granting the same role again replaces the date, and a
+grant without `expires_at` makes it permanent. The organisation keeps at least one administrator
+without an end date. What was issued before the date (tokens, run credentials, open sessions) lasts
+its own lifetime.
+
 ## Giving rights to an agent or a script
 
 1. Create an **application** (`POST /applications`) — it carries machine credentials.

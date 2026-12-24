@@ -85,6 +85,15 @@ curl -s -X DELETE "$GRAAL_API/assignments/<id>" \
   -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT"
 ```
 
+## Un droit qui s'arrête seul
+
+Une affectation peut porter une date de fin : `expires_at` sur `POST /assignments`, ou le champ
+**Jusqu'au** de la console. À partir de cet instant, elle n'accorde plus rien. Elle reste listée,
+marquée expirée, pour qui la gère, puis elle est supprimée 90 jours après, par défaut. Attribuer de
+nouveau le même rôle remplace la date, et une attribution sans `expires_at` la rend permanente.
+L'organisation garde au moins un administrateur sans date de fin. Ce qui a été délivré avant la date
+(jetons, identifiants d'exécution, sessions ouvertes) vit jusqu'à sa propre échéance.
+
 ## Donner ses droits à un agent ou à un script
 
 1. Créez une **application** (`POST /applications`) — elle porte des identifiants machine.
