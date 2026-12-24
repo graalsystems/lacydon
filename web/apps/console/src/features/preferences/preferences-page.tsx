@@ -33,7 +33,7 @@ const isLanguage = (value: string): value is Language => (LANGUAGES as readonly 
 export function PreferencesPage() {
   const { t, i18n } = useTranslation();
   const { preference, setMode } = useTheme();
-  const language = i18n.resolvedLanguage ?? 'fr';
+  const language = i18n.resolvedLanguage ?? 'en';
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-5" data-testid="preferences">

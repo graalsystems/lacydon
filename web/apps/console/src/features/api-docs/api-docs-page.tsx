@@ -23,7 +23,7 @@ export function ApiDocsPage({ tenantId }: { tenantId: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const env = runtimeEnv();
   const token = session?.tenantId === tenantId ? session.accessToken : '';
-  const lang = i18n.resolvedLanguage === 'en' ? 'en' : 'fr';
+  const lang = i18n.resolvedLanguage === 'fr' ? 'fr' : 'en';
 
   useEffect(() => {
     if (env.mocks || !token) return;
