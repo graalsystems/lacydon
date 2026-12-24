@@ -146,4 +146,11 @@ class DataLakeRightsContextTest extends FullContextTest {
         assertThat(download("lk-privileged").getStatus().value()).isEqualTo(200);
         assertThat(delete("lk-privileged")).isEqualTo(202);
     }
+
+    @Test
+    @DisplayName("a download that accepts anything serves the file, not the listing of its folder")
+    void downloadAcceptingAnything() {
+        assertThat(call("lk-reader", HttpMethod.GET, "/api/v1/data?download&path=sql-results/job/run/result.csv", MediaType.ALL)
+                .getResponseBody()).isEqualTo("secret,1\n");
+    }
 }

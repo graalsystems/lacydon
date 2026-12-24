@@ -56,10 +56,11 @@ public class DataRestApiConfig implements WebFluxConfigurer {
         return RouterFunctions.route()
                 .path(Constants.V1, v1 -> v1
                         .path("/data", data -> data
-                                .GET("", RequestPredicates.accept(Constants.DATA_FILE), dataHandler::getChildren)
-                                .POST("", RequestPredicates.accept(MediaType.MULTIPART_FORM_DATA), dataHandler::uploadFile)
+                                // before the listing: a download that accepts anything (`*/*`) also matches it
                                 .GET("", r -> r.queryParams().containsKey("download") && r.queryParams().containsKey("path")
                                         , dataHandler::downloadFile)
+                                .GET("", RequestPredicates.accept(Constants.DATA_FILE), dataHandler::getChildren)
+                                .POST("", RequestPredicates.accept(MediaType.MULTIPART_FORM_DATA), dataHandler::uploadFile)
                                 .DELETE("", r -> r.queryParams().containsKey("path"), dataHandler::deleteFile)
                         )
                 )
