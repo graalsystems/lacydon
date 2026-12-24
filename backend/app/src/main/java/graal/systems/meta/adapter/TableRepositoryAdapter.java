@@ -46,4 +46,12 @@ public interface TableRepositoryAdapter {
      * user may modify at the same moment.
      */
     Mono<Table> updateTechnical(Tenant tenant, Database database, Table table);
+
+    /**
+     * The engine renamed the table: its technical name follows, and its display name only if it was the
+     * technical name. The row, hence its governance, stays. {@code formerName}: the name it left, or
+     * {@code null} when it takes back a name it had.
+     */
+    Mono<Void> renameTechnical(Tenant tenant, Database database, Table table, String technicalName,
+                               String formerName, java.time.Instant renamedAt);
 }

@@ -106,6 +106,8 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
         }
         table.setEngineMetadataLocation(row.get("engine_metadata_location", String.class));
         table.setEngineUuid(row.get("engine_uuid", String.class));
+        table.setEngineFormerName(row.get("engine_former_name", String.class));
+        table.setEngineRenamedAt(row.get("engine_renamed_at", Instant.class));
         table.setQualityStatus(row.get("quality_status", String.class));
         String properties = row.get("properties", String.class);
         if (properties != null) {
@@ -560,5 +562,28 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                             .thenComparing(TableSearchFacets.FacetCount::value)));
                     return new TableSearchFacets(total, facets);
                 });
+    }
+
+    @Override
+    public Mono<Void> renameTechnical(Tenant tenant, Database database, Table table, String technicalName,
+                                      String formerName, Instant renamedAt) {
+        // In one statement: a display name chosen by a person, maybe at this very moment, is not overwritten.
+        return this.databaseClient
+                .sql("""
+                        update s_meta."table" set
+                        name = case when name = technical_name then :technical_name else name end,
+                        technical_name = :technical_name,
+                        engine_former_name = :former_name,
+                        engine_renamed_at = :renamed_at
+                        where tenant_id = :tenant_id and database_id = :database_id and id = :id
+                        """)
+                .bind("technical_name", technicalName)
+                .bind("former_name", fromOrEmpty(formerName, String.class))
+                .bind("renamed_at", fromOrEmpty(renamedAt, Instant.class))
+                .bind("tenant_id", tenant.getId())
+                .bind("database_id", database.getId())
+                .bind("id", table.getId())
+                .fetch().rowsUpdated()
+                .then();
     }
 }

@@ -51,6 +51,9 @@ public class Table {
     private String engineMetadataLocation;
     /** Internal: the Iceberg table UUID, by which a renamed table is recognized (never serialized). */
     private String engineUuid;
+    /** Internal: the name the engine renamed it from, and when; a name taken back soon after takes the row back. */
+    private String engineFormerName;
+    private Instant engineRenamedAt;
     private String qualityStatus;
 
     private CatalogPrincipal owner;

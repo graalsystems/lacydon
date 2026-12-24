@@ -36,6 +36,23 @@ The catalog synchronizes with the real Iceberg tables:
 - columns, their types (nested ones included) and the name to use in Trino are kept up to date; the
   description, owner, tags, glossary terms and certification entered by your teams are never overwritten.
 
+**Renames.** A renamed Iceberg table or column keeps its governance: the description, owner, tags, glossary
+terms, classification and the rights given on the table follow the new name. A table is recognized by its
+Iceberg identifier, a column by its field id, also when only the case of its name changes.
+
+When the old name is used again, as when a table is replaced by renaming (dbt does it at each run), the
+governance stays with the name, and the renamed table or column keeps its classifications. This holds for a
+name the catalog still has, and for 24 hours after a rename; after that, the name is a new, empty one.
+Whenever the synchronization runs, a rename does not remove a classification.
+
+The limits:
+
+- the catalog learns a new name at the next synchronization (end of a run, manual request, every 15 minutes
+  by default); until then it does not know it;
+- a copy (`CREATE TABLE AS`) is another table and inherits nothing;
+- a table registered under two names, and tables published from a Hive metastore, are matched by name;
+- the lineage already recorded keeps the former name.
+
 ## The table page
 
 A table page has eight tabs:

@@ -43,6 +43,9 @@ public class Field {
     private Integer position;
     /** Internal: the Iceberg field id, by which a renamed column is recognized (never serialized). */
     private Integer engineFieldId;
+    /** Internal: the name the engine renamed it from, and when; a name taken back soon after takes the row back. */
+    private String engineFormerName;
+    private Instant engineRenamedAt;
 
     public static final java.util.Set<String> CLASSIFICATIONS = java.util.Set.of("public", "internal", "confidential", "sensitive", "pii");
 }

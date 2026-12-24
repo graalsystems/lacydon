@@ -38,6 +38,10 @@ public abstract class TableMixin {
     @JsonIgnore
     private String engineUuid;
     @JsonIgnore
+    private String engineFormerName;
+    @JsonIgnore
+    private java.time.Instant engineRenamedAt;
+    @JsonIgnore
     private String qualityStatus;
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private graal.systems.core.catalog.CatalogPrincipal owner;
