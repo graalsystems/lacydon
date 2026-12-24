@@ -28,16 +28,16 @@ allowBuilds:
   esbuild: false
   msw: false
 
-# TEMPORARY: 0.3.1 of the design system is not on npm yet (0.1.0 is). These are the packages attached to its public
-# release (github.com/graalsystems/design-system/releases/tag/v0.3.1), vendored because pnpm refuses a URL for a
-# dependency of a dependency (blockExoticSubdeps, which stays on). Once 0.3.1 is on npm, delete this block and
+# TEMPORARY: 0.3.2 of the design system is not on npm yet (0.1.0 is). These are the packages attached to its public
+# release (github.com/graalsystems/design-system/releases/tag/v0.3.2), vendored because pnpm refuses a URL for a
+# dependency of a dependency (blockExoticSubdeps, which stays on). Once 0.3.2 is on npm, delete this block and
 # vendor/graalsystems/, then run `pnpm install`.
 overrides:
-  '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz
-  '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz
-  '@graalsystems/outputs': file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz
-  '@graalsystems/react': file:vendor/graalsystems/graalsystems-react-0.3.1.tgz
-  '@graalsystems/tailwind': file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz
-  '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz
-  '@graalsystems/themes': file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz
-  '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+  '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+  '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+  '@graalsystems/outputs': file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz
+  '@graalsystems/react': file:vendor/graalsystems/graalsystems-react-0.3.2.tgz
+  '@graalsystems/tailwind': file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz
+  '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+  '@graalsystems/themes': file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz
+  '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz

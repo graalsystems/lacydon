@@ -163,14 +163,14 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz
-  '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz
-  '@graalsystems/outputs': file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz
-  '@graalsystems/react': file:vendor/graalsystems/graalsystems-react-0.3.1.tgz
-  '@graalsystems/tailwind': file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz
-  '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz
-  '@graalsystems/themes': file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz
-  '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+  '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+  '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+  '@graalsystems/outputs': file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz
+  '@graalsystems/react': file:vendor/graalsystems/graalsystems-react-0.3.2.tgz
+  '@graalsystems/tailwind': file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz
+  '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+  '@graalsystems/themes': file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz
+  '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
 
 importers:
 
@@ -180,8 +180,8 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@graalsystems/outputs':
-        specifier: file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz(svgo@4.1.0)(typescript@6.0.3)
+        specifier: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz(svgo@4.1.0)(typescript@6.0.3)
       eslint:
         specifier: 9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -234,26 +234,26 @@ importers:
         specifier: workspace:*
         version: link:../../packages/api
       '@graalsystems/brand':
-        specifier: file:../../vendor/graalsystems/graalsystems-brand-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz
+        specifier: file:../../vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
       '@graalsystems/fonts':
-        specifier: file:../../vendor/graalsystems/graalsystems-fonts-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz
+        specifier: file:../../vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
       '@graalsystems/react':
-        specifier: file:../../vendor/graalsystems/graalsystems-react-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-react-0.3.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: file:../../vendor/graalsystems/graalsystems-react-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-react-0.3.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@graalsystems/tailwind':
-        specifier: file:../../vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz(tailwindcss@4.3.3)
+        specifier: file:../../vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz(tailwindcss@4.3.3)
       '@graalsystems/theme':
-        specifier: file:../../vendor/graalsystems/graalsystems-theme-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz
+        specifier: file:../../vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
       '@graalsystems/themes':
-        specifier: file:../../vendor/graalsystems/graalsystems-themes-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz
+        specifier: file:../../vendor/graalsystems/graalsystems-themes-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz
       '@graalsystems/tokens':
-        specifier: file:../../vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
-        version: file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+        specifier: file:../../vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       '@tanstack/react-query':
         specifier: 5.103.2
         version: 5.103.2(react@19.3.0)
@@ -889,44 +889,44 @@ packages:
   '@fontsource-variable/geist@5.3.0':
     resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
-  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz':
-    resolution: {integrity: sha512-aoJbSw84daPNS/D628SqDH0DLUaiTYEYCeUGWsf3tkh12tLvKmspvCQgxbqUAlCR4PasBNHQSAwEP8uZRtuCdQ==, tarball: file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz':
+    resolution: {integrity: sha512-5mQ6P6AaXqOu3h7Mn5kUrfYSVzo5HMoeEDcM/TLqHQflNANysbprmtQKfmQ1somY2yOazExTJqMQ3ZX2vPa86g==, tarball: file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz':
-    resolution: {integrity: sha512-iJvnscubiKKi//unmBFMjlDX5xAhokZ+pbqgHLN86ZfVJ5+LXaIT4fK4sYJbbzyjnKIXWDipdZmYdK8fhULqiA==, tarball: file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz':
+    resolution: {integrity: sha512-xEClwvCMiz1LmRqypmYHVvPo7jQD13oR6BO9ms9VY6mnyPb4coSMqca0E/5uWwJO2O8dYZyx8w+EuiLPvJptjQ==, tarball: file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz':
-    resolution: {integrity: sha512-3K6AFrIKehkoKEBSlRMJqPmvz7yO5hyvsBGqUrcYh2U1KYC35POz/pF1/9PmGveOCILezsbNVsGGq+j9wsHL8A==, tarball: file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz':
+    resolution: {integrity: sha512-ZsO+JqctV2Y6etcMl6LuGFzgiEHiyBD0P6weyfK99JtKxPFbvGQfxBMQrOqryiPtk7jXZgH8DL/02giv1ufXTQ==, tarball: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz}
+    version: 0.3.2
     hasBin: true
 
-  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.1.tgz':
-    resolution: {integrity: sha512-+TImgEq+EZbQA9NLRUC176TFFBaSLExzkmPTQrkIooMEE88FL/cGpkj+A6rV848xt4rYanWklcLjbG1S24qYiw==, tarball: file:vendor/graalsystems/graalsystems-react-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.2.tgz':
+    resolution: {integrity: sha512-ZgVxblt8qg/UAXylU2A8mnc4FYJbnS7a3oX/HfAWf3TK/gjiXFBOrV3YGW7JNDolrL+qblvTggq6vxlooLHgyw==, tarball: file:vendor/graalsystems/graalsystems-react-0.3.2.tgz}
+    version: 0.3.2
     peerDependencies:
       react: '>=19'
       react-dom: '>=19'
 
-  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz':
-    resolution: {integrity: sha512-FzNjSwTv5PovkSAwG6Bl/7sAI6cjMToCkdGCm3lJDqIDZZAx+JRFbI/aHVvL7vyRqdhKpfRttD6XMuecdin67w==, tarball: file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz':
+    resolution: {integrity: sha512-b5URBztDGNLlBezkrTOSzr0lDBH6gG1wDjLJlvlCGNeQl0QSLzLYlaCwoBp1n7CD03G8RS+OWWOafU1PVlmlBQ==, tarball: file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz}
+    version: 0.3.2
     peerDependencies:
       tailwindcss: '>=4.3.3'
 
-  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz':
-    resolution: {integrity: sha512-wVGFTDKZFGza8QHT/6aKFUkhOQIcF6AFrh5WtrQKQRaxE8X/uxPzdjFWhAnD68esurgAgOlpipFSmRP2Y6lUEg==, tarball: file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz':
+    resolution: {integrity: sha512-5cAlUH+ujjLharvoQs2gH2uw6C0IUFsl6bmxzn/VCHbbu/7NcXeeJ4Fc9oetynBjrxVF1U/vkF1rcN2WylbMJg==, tarball: file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz}
+    version: 0.3.2
     hasBin: true
 
-  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz':
-    resolution: {integrity: sha512-ag+vf7PYgG5J+Ue5fdUAbvrMHPDsboyv0OWIe+2Ud7YsatVah9+yHOs9aU+uR1vYCTqpQNq1M2RJDP5ef+adFA==, tarball: file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz':
+    resolution: {integrity: sha512-O7x7W+waD0raqqmO1v9ZpGZahffOaY6gfoF6MRNrUI8Q+EZ9cr8JdjvGRtRtRqVcfC3pa7W9BwXMq9srpVgF6Q==, tarball: file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz':
-    resolution: {integrity: sha512-DiXyDcygK9QLge68aiBUkMsvnimum4shRfY9Fgcr/QgNNYzPJYtYBXTZ8XyMoBjr5YnocMROGV6NAF5fyOi2Uw==, tarball: file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz}
-    version: 0.3.1
+  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz':
+    resolution: {integrity: sha512-YjhP+UQnxQsb+Omg1AUfX4UCilUMvn1YMS9XQLN/qKCBdUIZdH+yHhW5ezL40HmGi7KppW6Imq6nC4Ho1oo/ww==, tarball: file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz}
+    version: 0.3.2
 
   '@hono/node-server@2.1.1':
     resolution: {integrity: sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg==}
@@ -5627,19 +5627,19 @@ snapshots:
 
   '@fontsource-variable/geist@5.3.0': {}
 
-  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz': {}
+  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz': {}
 
-  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz':
+  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz':
     dependencies:
       '@fontsource-variable/geist': 5.3.0
       '@fontsource-variable/geist-mono': 5.3.0
 
-  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.1.tgz(svgo@4.1.0)(typescript@6.0.3)':
+  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz(svgo@4.1.0)(typescript@6.0.3)':
     dependencies:
-      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz
-      '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.1.tgz
-      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz
-      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+      '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       mjml: 5.4.1(svgo@4.1.0)(typescript@6.0.3)
     transitivePeerDependencies:
       - purgecss
@@ -5650,11 +5650,11 @@ snapshots:
       - typescript
       - uncss
 
-  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.1.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.1.tgz
-      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz
-      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -5668,20 +5668,20 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.1.tgz(tailwindcss@4.3.3)':
+  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz(tailwindcss@4.3.3)':
     dependencies:
-      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       tailwindcss: 4.3.3
 
-  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.1.tgz':
+  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz':
     dependencies:
-      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
 
-  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.1.tgz': {}
+  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz': {}
 
-  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.1.tgz': {}
+  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz': {}
 
   '@hono/node-server@2.1.1(hono@4.13.9)':
     dependencies:
