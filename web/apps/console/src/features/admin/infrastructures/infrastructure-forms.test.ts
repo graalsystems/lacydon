@@ -32,8 +32,8 @@ describe('infrastructure', () => {
     const switches = infrastructureFields(t, CATALOG).filter((field) => field.kind === 'switch');
     // Sizes by the shared formatter (`Intl`: non-breaking spaces, turned into spaces for comparison).
     expect(switches.map((field) => [field.label, field.description?.replace(/\s/gu, ' ')])).toEqual([
-      ['Standard_Development_D2_v1', '2 vCPU · 4 Go'],
-      ['Standard_GPU_N8_v1', '8 vCPU · 64 Go · 1 GPU · 24 Go'],
+      ['Standard_Development_D2_v1', '2 vCPU · 4 GB'],
+      ['Standard_GPU_N8_v1', '8 vCPU · 64 GB · 1 GPU · 24 GB'],
     ]);
     // The kubeconfig only appears in kubeconfig mode, as a "text or file" field.
     const kubeconfig = infrastructureFields(t, CATALOG).find((field) => field.name === 'kubeconfig');

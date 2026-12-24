@@ -1027,6 +1027,9 @@ class ShellInjectionTemplatesTest {
                 graal_args() { graal_record GRAAL_ARGS "$@"; }
                 graal_pwned() { printf 'SEC5-PWNED'; : > "$GRAAL_SEC5_CANARY"; }
                 cd() { return 0; }
+                # The real tee reads its input to the end. Recorded without reading, it could exit before "dbmate | tee"
+                # had written: SIGPIPE, status 141, and the rest of the script skipped (CI of 2026-12-24, under load).
+                tee() { local line; while IFS= read -r line; do :; done; command_not_found_handle "$FUNCNAME" "$@"; }
                 # Here, a service started in the background (pulsar: graal-pulsar-start &) is a recorded call that
                 # ends on its own. The real kill sometimes killed it BEFORE it had written its call (3 % under load,
                 # measured on 2026-11-05): neutralized, the "wait" that follows it waits for the record.

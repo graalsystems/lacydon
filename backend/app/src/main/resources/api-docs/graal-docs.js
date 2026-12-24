@@ -38,7 +38,7 @@
 
   var status = document.getElementById('graal-docs-status');
   var embedded = window.parent !== window;
-  var lang = /^en\b/i.test(navigator.language || '') ? 'en' : 'fr';
+  var lang = /^fr\b/i.test(navigator.language || '') ? 'fr' : 'en';
   var session = null;
   var ui = null;
   var loading = false;

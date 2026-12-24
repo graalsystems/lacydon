@@ -140,7 +140,7 @@ body#keycloak-bg::after {
   width: 12rem;
   height: 4.5rem;
   margin: 0 auto 0.5rem;
-  /* graal-logo-graphite.svg: light wordmark, accent rings, GENERATED with the colours written in the file.
+  /* graal-logo-graphite.svg: light wordmark, sun of the mark, GENERATED with the colours written in the file.
      graal-logo.svg uses `currentColor`, which a background image cannot resolve (it would render black). */
   background: url("../img/graal-logo-graphite.svg") no-repeat center / contain;
   color: var(--graal-foreground);

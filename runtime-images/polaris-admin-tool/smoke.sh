@@ -26,6 +26,11 @@ ca=$(docker run --rm --entrypoint rpm "$IMAGE" -q --qf '%{VERSION}-%{RELEASE}' c
 [ "$ca" = "$EXPECTED_CA" ] || { echo "✘ ca-certificates $ca, expected $EXPECTED_CA"; exit 1; }
 echo "  uid:gid 10000:10001, entrypoint $ep, ca-certificates $ca"
 
+echo "• replaced libraries (upstream file name, content of the fixed version: Dockerfile, point 4)"
+docker run --rm -i --workdir /deployments/lib/main --entrypoint sha256sum "$IMAGE" -c - <<'SUMS' || { echo "✘ library not replaced"; exit 1; }
+bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1  org.apache.httpcomponents.client5.httpclient5-5.6.3.jar
+SUMS
+
 echo "• roots eMudhra / emSign"
 docker run --rm --entrypoint bash -e PATTERN="$PATTERN" "$IMAGE" -c '
   set -eu
