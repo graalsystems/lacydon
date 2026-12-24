@@ -71,6 +71,6 @@ class UndeclaredEndpointsAreErasedTest {
                 .containsEntry("authorizationUrl", "https://sso.example/auth")
                 .containsEntry("tokenUrl", "https://sso.example/token")
                 .containsEntry("guiOrder", "1")
-                .doesNotContainKeys("issuer", "userInfoUrl", "logoutUrl", "jwksUrl", "useJwksUrl");
+                .doesNotContainKeys("issuer", "userInfoUrl", "logoutUrl", "jwksUrl");
     }
 }

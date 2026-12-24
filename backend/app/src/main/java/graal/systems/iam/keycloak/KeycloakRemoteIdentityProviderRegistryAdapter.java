@@ -42,7 +42,7 @@ import java.util.Optional;
 public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIdentityProviderRegistryAdapter {
 
     private static final List<String> ENDPOINT_CONFIGURATION = List.of("authorizationUrl", "tokenUrl", "issuer",
-            "userInfoUrl", "logoutUrl", "jwksUrl", "useJwksUrl");
+            "userInfoUrl", "logoutUrl", "jwksUrl");
 
     private final Keycloak keycloakAdminClient;
 
