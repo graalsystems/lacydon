@@ -15,6 +15,7 @@ import graal.systems.system.DataWarehouse;
 import graal.systems.system.DataWarehouseEngines;
 import graal.systems.system.TenantSchemas;
 import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
+import graal.systems.system.adapter.IcebergCatalogAccessAdapter;
 import graal.systems.system.adapter.IcebergMaintenanceEngineAdapter;
 import graal.systems.system.port.DataWarehouseManagerInputPort;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,7 +26,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
-import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -44,22 +44,23 @@ public class TrinoTableMaintenance implements IcebergMaintenanceEngineAdapter {
     private final ObjectProvider<JdbcDataWarehouseSqlAdapter> jdbc;
     private final ObjectProvider<EngineWriterCredentialsAdapter> writers;
     private final ObjectProvider<DataWarehouseManagerInputPort> warehouses;
-    private final BooleanSupplier lake;
+    private final ObjectProvider<IcebergCatalogAccessAdapter> catalog;
     private final String issuerOrigin;
 
     public TrinoTableMaintenance(ObjectProvider<JdbcDataWarehouseSqlAdapter> jdbc, ObjectProvider<EngineWriterCredentialsAdapter> writers,
-                                 ObjectProvider<DataWarehouseManagerInputPort> warehouses, BooleanSupplier lake,
-                                 String issuerOrigin) {
+                                 ObjectProvider<DataWarehouseManagerInputPort> warehouses,
+                                 ObjectProvider<IcebergCatalogAccessAdapter> catalog, String issuerOrigin) {
         this.jdbc = jdbc;
         this.writers = writers;
         this.warehouses = warehouses;
-        this.lake = lake;
+        this.catalog = catalog;
         this.issuerOrigin = issuerOrigin;
     }
 
     @Override
     public boolean supported() {
-        return this.lake.getAsBoolean() && this.writers.getIfAvailable() != null && this.jdbc.getIfAvailable() != null;
+        IcebergCatalogAccessAdapter lake = this.catalog.getIfAvailable();
+        return lake != null && lake.enabled() && lake.rest() && this.writers.getIfAvailable() != null && this.jdbc.getIfAvailable() != null;
     }
 
     @Override
@@ -93,7 +94,7 @@ public class TrinoTableMaintenance implements IcebergMaintenanceEngineAdapter {
                               Integer mergeBelowMb, Duration timeout) {
         return onEngine(tenant, engineId, timeout, (statement, writer) -> {
             statement.execute(sql(qualified(writer, tenant, table), operation, retentionDays, mergeBelowMb));
-            // The procedure's metrics are rows: reading them to the end waits for the commit.
+            // Returns once the procedure has committed. Whatever rows it leaves are drained, not kept.
             try (ResultSet rs = statement.getResultSet()) {
                 while (rs != null && rs.next()) {
                     // nothing kept: before and after are measured on the table itself

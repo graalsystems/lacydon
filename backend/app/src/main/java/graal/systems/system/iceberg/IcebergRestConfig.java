@@ -178,32 +178,24 @@ public class IcebergRestConfig {
         return new R2dbcIcebergMaintenanceStore(databaseClient);
     }
 
-    @Bean
-    public graal.systems.system.sql.TrinoTableMaintenance icebergMaintenanceEngine(
-            org.springframework.beans.factory.ObjectProvider<graal.systems.system.sql.JdbcDataWarehouseSqlAdapter> jdbc,
-            org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.EngineWriterCredentialsAdapter> writers,
-            org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.DataWarehouseManagerInputPort> warehouses,
-            PolarisCatalog polarisCatalog,
-            @Value("${keycloak.issuers:}") String issuerOrigin) {
-        return new graal.systems.system.sql.TrinoTableMaintenance(jdbc, writers, warehouses,
-                () -> polarisCatalog.enabled() && polarisCatalog.rest(), issuerOrigin);
-    }
-
     /** The input port: add-on modules may call it to plan maintenance. */
     @Bean
     public IcebergMaintenances icebergMaintenances(R2dbcIcebergMaintenanceStore icebergMaintenanceStore,
-                                                   graal.systems.system.sql.TrinoTableMaintenance icebergMaintenanceEngine,
+                                                   org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergMaintenanceEngineAdapter> engine,
                                                    IcebergMaintenanceSettings icebergMaintenanceSettings) {
-        return new IcebergMaintenances(icebergMaintenanceStore, icebergMaintenanceEngine, icebergMaintenanceSettings);
+        return new IcebergMaintenances(icebergMaintenanceStore,
+                engine.getIfAvailable(() -> graal.systems.system.adapter.IcebergMaintenanceEngineAdapter.ABSENT), icebergMaintenanceSettings);
     }
 
     @Bean
     public IcebergMaintenanceWorker icebergMaintenanceWorker(
             R2dbcIcebergMaintenanceStore icebergMaintenanceStore,
-            graal.systems.system.sql.TrinoTableMaintenance icebergMaintenanceEngine, TenantManagerInputPort tenants,
+            org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergMaintenanceEngineAdapter> engine,
+            TenantManagerInputPort tenants,
             org.springframework.beans.factory.ObjectProvider<graal.systems.jdbc.cluster.LeaderElection> leadership,
             IcebergMaintenanceSettings icebergMaintenanceSettings) {
-        return new IcebergMaintenanceWorker(icebergMaintenanceStore, icebergMaintenanceEngine, tenants,
+        return new IcebergMaintenanceWorker(icebergMaintenanceStore,
+                engine.getIfAvailable(() -> graal.systems.system.adapter.IcebergMaintenanceEngineAdapter.ABSENT), tenants,
                 leadership.getIfAvailable(() -> graal.systems.jdbc.cluster.LeaderElection.ALWAYS), icebergMaintenanceSettings);
     }
 

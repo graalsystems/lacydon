@@ -47,4 +47,28 @@ public interface IcebergMaintenanceEngineAdapter {
             super(message);
         }
     }
+
+    /** No SQL engine module: nothing is supported, the routes answer 501 and the loop does not start. */
+    IcebergMaintenanceEngineAdapter ABSENT = new IcebergMaintenanceEngineAdapter() {
+        @Override
+        public boolean supported() {
+            return false;
+        }
+
+        @Override
+        public Mono<String> runningEngine(Tenant tenant) {
+            return Mono.empty();
+        }
+
+        @Override
+        public Mono<TableMaintenance.Measure> measure(Tenant tenant, String engineId, String table, Duration timeout) {
+            return Mono.error(new EngineUnavailable("no SQL engine module"));
+        }
+
+        @Override
+        public Mono<Void> execute(Tenant tenant, String engineId, String table, TableMaintenance.Operation operation,
+                                  int retentionDays, Integer mergeBelowMb, Duration timeout) {
+            return Mono.error(new EngineUnavailable("no SQL engine module"));
+        }
+    };
 }

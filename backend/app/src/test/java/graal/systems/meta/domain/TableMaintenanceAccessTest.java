@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static graal.systems.core.CommonActions.CATALOG_DELETE;
-import static graal.systems.core.CommonActions.CATALOG_EDIT;
+import static graal.systems.security.rbac.CommonActions.CATALOG_DELETE;
+import static graal.systems.security.rbac.CommonActions.CATALOG_EDIT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TableMaintenanceAccessTest {
