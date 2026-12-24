@@ -12,14 +12,22 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const CATALOGUE = ['/job/read', '/job/edit', '/secret/read'];
 
-function screenOf({ editable, admin }: { editable: boolean; admin: boolean }) {
+function screenOf({
+  editable,
+  admin,
+  held = ['/job/read'],
+}: {
+  editable: boolean;
+  admin: boolean;
+  held?: string[];
+}) {
   const client = createTestQueryClient();
   seedPermissions(client, {
     tenantId: 't1',
     resource: { type: 'tenant', id: 't1' },
     granted: admin ? ['/*'] : ['/role/delete'],
   });
-  client.setQueryData(rolePermissionsQuery('t1', 'r1').queryKey, ['/job/read']);
+  client.setQueryData(rolePermissionsQuery('t1', 'r1').queryKey, held);
   client.setQueryData(permissionCatalogueQuery('t1').queryKey, CATALOGUE);
   return renderWithProviders(
     <PermissionsProvider tenantId="t1">
@@ -70,6 +78,26 @@ describe('RolePermissions', () => {
     expect(String(url)).toContain('/roles/r1/permissions');
     expect(init?.method).toBe('PUT');
     expect(JSON.parse(String(init?.body))).toEqual(['/job/read', '/secret/read']);
+  });
+
+  it('lets a permission the catalogue no longer offers be seen and removed', async () => {
+    const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      return new Response(String(init?.body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetch);
+    screenOf({ editable: true, admin: true, held: ['/job/read', '/retired/write'] });
+
+    expect(box('/retired/write').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(box('/retired/write'));
+    // Unticked, it stays on screen until the role is saved.
+    expect(box('/retired/write').getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByTestId('role-permissions-save'));
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual(['/job/read']);
   });
 
   it.each([

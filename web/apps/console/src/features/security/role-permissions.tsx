@@ -112,7 +112,9 @@ function Editor({ tenantId, roleId, saved }: { tenantId: string; roleId: string;
   return (
     <div className="space-y-4">
       <PermissionPicker
-        catalogue={catalogue.data}
+        // What the role holds and the catalogue no longer offers gets a box too: the server refuses it,
+        // so it has to be possible to untick.
+        catalogue={[...new Set([...catalogue.data, ...saved])]}
         selected={selected}
         onChange={setDraft}
         disabled={save.isPending}
