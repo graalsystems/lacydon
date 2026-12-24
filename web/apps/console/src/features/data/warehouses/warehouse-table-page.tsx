@@ -4,7 +4,14 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeftIcon, DatabaseZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { asPage, PageHeader, ResourceListPage, type ListColumn } from '@/components/patterns';
+import {
+  asPage,
+  isDataReadRefusal,
+  PageHeader,
+  ResourceListPage,
+  ResourceState,
+  type ListColumn,
+} from '@/components/patterns';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PagedPreview } from '../paged-preview';
@@ -86,6 +93,19 @@ export function WarehouseTablePage({
   ];
 
   const data = preview.data;
+  if (isDataReadRefusal(columns.error) || isDataReadRefusal(preview.error))
+    return (
+      <div className="space-y-6 py-5" data-testid="warehouse-table">
+        <div className="px-6">
+          <PageHeader title={<span className="font-mono text-xl">{tableName}</span>} />
+        </div>
+        <ResourceState
+          kind="forbidden"
+          title={t('catalogAccess.refusal.title')}
+          description={t('catalogAccess.refusal.table')}
+        />
+      </div>
+    );
   return (
     <div className="space-y-6 py-5" data-testid="warehouse-table">
       <div className="px-6">

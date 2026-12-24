@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   asPage,
+  isDataReadRefusal,
   PageHeader,
   ResourceForm,
   ResourceListPage,
@@ -115,6 +116,10 @@ function SqlQuery({
           fields={fields}
           initialValues={{ sql: initialSql, limit: DEFAULT_LIMIT }}
           toPayload={toQueryInput}
+          // A refusal to read a table must not look like a broken query.
+          mapServerError={(error) =>
+            isDataReadRefusal(error) ? { message: t('catalogAccess.refusal.query') } : {}
+          }
           submitLabel={t('data.sql.run')}
           onCreate={async (payload) => {
             const input = payload as QueryInput;

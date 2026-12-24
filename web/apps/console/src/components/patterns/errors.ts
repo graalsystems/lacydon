@@ -20,6 +20,8 @@ export function classifyError(error: unknown): ProblemKind {
     if (error.status === 501) return 'unavailable';
     if (error.isBusy) return 'busy';
     if (error.status === 401 || error.status === 403) return 'forbidden';
+    // Some permission refusals still answer 400: the code says what the status does not.
+    if (error.status === 400 && error.code === 'UNAUTHORIZED') return 'forbidden';
     if (error.status === 404) return 'not-found';
   }
   return 'error';
@@ -48,6 +50,16 @@ export function errorDetail(error: unknown): string | undefined {
 /** Machine code of the contract error (`feature_disabled`, `project_not_found`…). */
 export function errorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.code : undefined;
+}
+
+/**
+ * The caller may not read the data a query touches (lake or table right, `SharedErrorCodes.UNAUTHORIZED`).
+ * A refusal that names a `/datawarehouse/…` permission is about the warehouse, not about a table.
+ */
+export function isDataReadRefusal(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.code !== 'UNAUTHORIZED') return false;
+  if (error.status !== 400 && error.status !== 403) return false;
+  return !errorDetail(error)?.includes('/datawarehouse/');
 }
 
 /**
