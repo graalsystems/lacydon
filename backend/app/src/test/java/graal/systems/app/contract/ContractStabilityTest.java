@@ -107,12 +107,14 @@ class ContractStabilityTest {
     // kerberos.realms / kerberos.identities until the resources PR) and the schemas KerberosRealm,
     // KerberosIdentity — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 487 (356, 569, 485 on main
     // before this lot).
-    private static final int PATHS = 360;
-    private static final int OPERATIONS = 579;
+    // 2026-12-24 (ADR 0135): maintenance of a lake table (+2 paths, +3 operations, +3 schemas TableMaintenance*);
+    // recounted with the parser (PyYAML) on merged.yaml: 363, 583, 495.
+    private static final int PATHS = 363;
+    private static final int OPERATIONS = 583;
     // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
     // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
     // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.
-    private static final int SCHEMAS = 492;
+    private static final int SCHEMAS = 495;
 
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");
