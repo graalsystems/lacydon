@@ -250,3 +250,55 @@ export const glossaryFr = {
     },
   },
 } as const;
+
+/**
+ * Access tab of a catalog, a database and a table: the rights given on it, those inherited from
+ * above, and the refusal to read a table (SQL editor, previews).
+ */
+export const catalogAccessFr = {
+  tab: 'Accès',
+  title: {
+    layer: 'Droits sur ce catalogue',
+    database: 'Droits sur cette base',
+    table: 'Droits sur cette table',
+  },
+  above: {
+    layer: 'Les droits donnés sur toute l’organisation s’appliquent aussi à ce catalogue.',
+    database:
+      'Les droits donnés sur son catalogue ou sur toute l’organisation s’appliquent aussi à cette base.',
+    table:
+      'Les droits donnés sur sa base, sur son catalogue ou sur toute l’organisation s’appliquent aussi à cette table.',
+  },
+  aboveLink: {
+    layer: 'Voir les droits de l’organisation',
+    database: 'Voir les droits du catalogue {{name}}',
+    table: 'Voir les droits de la base {{name}}',
+  },
+  roleHelp: {
+    layer: 'Le rôle vaut pour ce catalogue, ses bases et ses tables.',
+    database: 'Le rôle vaut pour cette base et ses tables.',
+    table: 'Le rôle vaut pour cette table.',
+  },
+  ownOnly: 'Seuls les droits donnés à votre nom sont affichés, pas ceux de vos groupes.',
+  empty: {
+    layer: 'Aucun droit donné sur ce catalogue',
+    database: 'Aucun droit donné sur cette base',
+    table: 'Aucun droit donné sur cette table',
+    description: 'Accordez un rôle à une personne, un groupe ou un jeton.',
+  },
+  emptyOwn: 'Aucun droit à votre nom ici',
+  inherited: {
+    layer: 'Hérités du catalogue {{name}}',
+    database: 'Hérités de la base {{name}}',
+  },
+  inheritedEmpty: {
+    layer: 'Aucun droit donné sur le catalogue',
+    database: 'Aucun droit donné sur la base',
+  },
+  refusal: {
+    title: 'Lecture non autorisée',
+    table: 'Vous n’avez pas le droit de lire cette table. Demandez à une personne qui peut la partager.',
+    query:
+      'Vous n’avez pas le droit de lire une des tables de cette requête. Demandez à une personne qui peut la partager.',
+  },
+};

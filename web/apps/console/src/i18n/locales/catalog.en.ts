@@ -243,3 +243,49 @@ export const glossaryEn: DeepStrings<typeof glossaryFr> = {
     },
   },
 };
+
+export const catalogAccessEn = {
+  tab: 'Access',
+  title: {
+    layer: 'Rights on this catalog',
+    database: 'Rights on this database',
+    table: 'Rights on this table',
+  },
+  above: {
+    layer: 'Rights given on the whole organization also apply to this catalog.',
+    database: 'Rights given on its catalog or on the whole organization also apply to this database.',
+    table:
+      'Rights given on its database, on its catalog or on the whole organization also apply to this table.',
+  },
+  aboveLink: {
+    layer: 'See the rights of the organization',
+    database: 'See the rights of catalog {{name}}',
+    table: 'See the rights of database {{name}}',
+  },
+  roleHelp: {
+    layer: 'The role covers this catalog, its databases and its tables.',
+    database: 'The role covers this database and its tables.',
+    table: 'The role covers this table.',
+  },
+  ownOnly: 'Only the rights given to you by name are shown, not those of your groups.',
+  empty: {
+    layer: 'No rights given on this catalog',
+    database: 'No rights given on this database',
+    table: 'No rights given on this table',
+    description: 'Grant a role to a person, a group or a token.',
+  },
+  emptyOwn: 'No rights in your name here',
+  inherited: {
+    layer: 'Inherited from catalog {{name}}',
+    database: 'Inherited from database {{name}}',
+  },
+  inheritedEmpty: {
+    layer: 'No rights given on the catalog',
+    database: 'No rights given on the database',
+  },
+  refusal: {
+    title: 'Reading not allowed',
+    table: 'You do not have the right to read this table. Ask someone who can share it.',
+    query: 'You do not have the right to read one of the tables of this query. Ask someone who can share it.',
+  },
+};

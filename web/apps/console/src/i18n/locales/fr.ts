@@ -12,7 +12,7 @@ import { kerberosFr } from './kerberos.fr';
 import { kerberosK2Fr } from './kerberos-k2.fr';
 import { scimFr } from './scim.fr';
 import { billingFr } from './billing.fr';
-import { catalogTableFr, glossaryFr } from './catalog.fr';
+import { catalogAccessFr, catalogTableFr, glossaryFr } from './catalog.fr';
 import { catalogSearchFr, connectionsFr, lineageFr, previewFr, qualityFr } from './data.fr';
 import { galleryFr, socialFr } from './social.fr';
 import { searchFr } from './search.fr';
@@ -2756,7 +2756,7 @@ export const fr = {
       subtitle:
         'Lecture seule sur l’entrepôt {{name}} : une instruction de lecture, {{limit}} lignes au plus.',
       scopeTenant:
-        'Cet entrepôt Trino couvre tout le locataire : il lit toutes ses tables Iceberg, quel que soit le projet. Le droit de lecture du catalogue vient du rôle Catalog Reader.',
+        'Cet entrepôt Trino couvre tout le locataire, quel que soit le projet. Vous n’y interrogez que les tables que vous avez le droit de lire.',
       fields: {
         sql: 'Requête',
         sqlHelp:
@@ -3110,6 +3110,7 @@ export const fr = {
   quality: qualityFr,
   preview: previewFr,
   catalogSearch: catalogSearchFr,
+  catalogAccess: catalogAccessFr,
   catalogTable: catalogTableFr,
   glossary: glossaryFr,
   // 2026-10-23 — gaps with the Angular console (project settings and metrics, buckets,
