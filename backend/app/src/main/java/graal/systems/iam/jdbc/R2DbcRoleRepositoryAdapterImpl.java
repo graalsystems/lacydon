@@ -257,7 +257,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
      *
      * <p>The returned object is what is STORED ({@code returning}): an id the caller can read back and
      * revoke, never the one drawn here when the row already existed. A row that had expired is a new grant:
-     * its creation date is renewed, so that the lists sorted by date show it first.</p>
+     * its creation date is renewed, so that the lists sorted by date show it first. A grant that changes no
+     * date leaves the row as it was, {@code updated} included.</p>
      */
     @Transactional(readOnly = false)
     @Override
@@ -294,7 +295,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         on conflict on constraint role_assignment_3_constraint_1
                         do update set
                             expires_at = excluded.expires_at,
-                            updated = excluded.updated,
+                            updated = case when ra.expires_at is not distinct from excluded.expires_at then ra.updated else excluded.updated end,
                             created = case when ra.expires_at <= statement_timestamp() then excluded.created else ra.created end
                         returning """ + " " + ASSIGNMENT_COLUMNS)
                 .bind("id", drawn)
