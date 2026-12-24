@@ -63,7 +63,7 @@ import java.util.stream.IntStream;
  * catalog lives in the {@code meta} context): project {@code /project/read}; job
  * {@code /project/read} on its project or {@code /job/read}; workflow {@code /workflow/read};
  * experiment and endpoint {@code /experiment/read} (resp. {@code /endpoint/read}) on the project or
- * on themselves; catalog {@code /catalog/read}, a database or a table through its catalog;
+ * on themselves; catalog {@code /catalog/read}, a database or a table on itself or an ancestor;
  * user: oneself, or {@code /user/read} on the tenant (the directory).</p>
  *
  * <h2>An activity is readable if its target is</h2>
@@ -372,9 +372,13 @@ public class SocialManager implements SocialManagerInputPort {
             }
             case SocialResource.CATALOG -> scopes.add(Scope.of(CommonActions.CATALOG, resource.id(), CommonActions.CATALOG_READ));
             case SocialResource.DATABASE, SocialResource.TABLE -> {
-                // a database or a table has no assignment of its own: it is read through its catalog
+                // read on itself or on an ancestor (ADR 0131); without its layer, nobody
                 String catalog = SocialResource.DATABASE.equals(resource.type()) ? resource.parentId() : resource.ancestorId();
                 if (catalog != null) {
+                    scopes.add(Scope.of(CommonActions.CATALOG, resource.id(), CommonActions.CATALOG_READ));
+                    if (SocialResource.TABLE.equals(resource.type()) && resource.parentId() != null) {
+                        scopes.add(Scope.of(CommonActions.CATALOG, resource.parentId(), CommonActions.CATALOG_READ));
+                    }
                     scopes.add(Scope.of(CommonActions.CATALOG, catalog, CommonActions.CATALOG_READ));
                 }
             }
