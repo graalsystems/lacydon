@@ -83,7 +83,9 @@ test.describe('data explorer', () => {
     const name = 'iceberg.t_energie_demo.conso_temperature';
     await page.getByRole('link', { name: `Ouvrir la table ${name}` }).click();
     await expect(page.getByTestId('warehouse-table-columns')).toContainText('libelle');
-    await expect(page.getByTestId('warehouse-table-preview').getByRole('cell', { name: 'row 1', exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId('warehouse-table-preview').getByRole('cell', { name: 'row 1', exact: true }),
+    ).toBeVisible();
     const quoted = '"iceberg"."t_energie_demo"."conso_temperature"';
     expect(new Set(statements)).toEqual(new Set([`SHOW COLUMNS FROM ${quoted}`, `SELECT * FROM ${quoted}`]));
 
