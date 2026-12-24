@@ -34,6 +34,20 @@ Un rôle est un ensemble nommé de permissions. Ceux d'une installation type :
 
 Le catalogue exact dépend de votre installation : `GET /roles` fait foi, pas ce tableau.
 
+### Les rôles personnalisés
+
+Un administrateur du locataire peut ajouter des rôles à ceux qui sont livrés, depuis l'écran
+**Rôles** ou avec `POST /roles` et une liste `permissions` ; `PUT /roles/<id>/permissions`
+remplace la liste, et les droits des titulaires changent aussitôt. `GET /permissions/catalog`
+donne ce qu'un rôle peut porter. Trois règles :
+
+- un auteur ne donne que des permissions qu'il détient lui-même sur le locataire ;
+- les jokers, l'administration du locataire, l'appartenance aux groupes et les fournisseurs
+  d'identité, et ce qui est réservé à l'administrateur de la plateforme ne sont pas proposés ;
+- les rôles livrés sont en lecture seule.
+
+Un rôle porté par un groupe s'applique à chacun de ses membres.
+
 ## Les porteurs : trois sortes, un seul modèle
 
 | Porteur                    | Ce que c'est                                                                                           | Quand s'en servir                                                                                   |

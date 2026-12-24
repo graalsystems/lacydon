@@ -144,6 +144,18 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
 
     @Transactional(readOnly = false)
     @Override
+    public Mono<Void> touchRole(Tenant tenant, Role role, Instant updated) {
+        return this.databaseClient
+                .sql("update s_iam.role set updated = :updated where tenant_id = :tenant_id and id = :id")
+                .bind("updated", updated)
+                .bind("tenant_id", tenant.getId())
+                .bind("id", role.getId())
+                .fetch().rowsUpdated()
+                .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.ROLE_NOT_FOUND.getError(role.getId())));
+    }
+
+    @Transactional(readOnly = false)
+    @Override
     public Mono<Void> deleteRole(Tenant tenant, Role role) {
         return this.databaseClient
                 // The tenant's OWN role only: a platform role (tenant_id NULL) or another

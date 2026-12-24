@@ -17,12 +17,15 @@ import graal.systems.iam.port.RoleManagerInputPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 
 import static graal.systems.iam.api.Constants.DATA_ERROR;
 
@@ -67,6 +70,26 @@ public class RoleHandler {
                                         .contentType(Constants.DATA_ROLE)
                                         .bodyValue(m)))
                 ;
+    }
+
+    public Mono<ServerResponse> replacePermissionsByRoleId(ServerRequest request) {
+        String roleId = request.pathVariable("role_id");
+        return this.tenantWebArgumentResolver.getTenant(request)
+                .flatMap(tenant -> this.roleManagerInputPort.replacePermissionsForRole(tenant, roleId,
+                        request.bodyToMono(new ParameterizedTypeReference<List<String>>() {
+                        })))
+                .flatMap(permissions -> ServerResponse.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(permissions));
+    }
+
+    public Mono<ServerResponse> findPermissionCatalogue(ServerRequest request) {
+        return this.tenantWebArgumentResolver.getTenant(request)
+                .flatMap(tenant -> this.roleManagerInputPort.findPermissionCatalogue(tenant)
+                        .collectList()
+                        .flatMap(permissions -> ServerResponse.ok()
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .bodyValue(permissions)));
     }
 
     public Mono<ServerResponse> deleteRoleById(ServerRequest request) {

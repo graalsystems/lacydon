@@ -107,8 +107,10 @@ class ContractStabilityTest {
     // kerberos.realms / kerberos.identities until the resources PR) and the schemas KerberosRealm,
     // KerberosIdentity — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 487 (356, 569, 485 on main
     // before this lot).
-    private static final int PATHS = 360;
-    private static final int OPERATIONS = 579;
+    // Custom roles that carry permissions: GET /permissions/catalog (+1 path, +1 operation) and
+    // PUT /roles/{roleId}/permissions (+1 operation) — 361, 581.
+    private static final int PATHS = 361;
+    private static final int OPERATIONS = 581;
     // 2026-11-14 (ADR 0118): DbmateOptions (+1 schema) — 343, 545, 469.
     // 2026-12-12 (ADR 0120): the ecphoria engine — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
     // EcphoriaExternalClient (+4 schemas, no path) — recounted with the parser (PyYAML) on merged.yaml: 360, 579, 492.

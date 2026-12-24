@@ -20248,6 +20248,90 @@ paths:
           description: Method Not Allowed
         '500':
           description: Internal Server Error
+    put:
+      tags:
+        - role
+      summary: Replace the permissions of a custom role
+      operationId: replacePermissionsByRoleId
+      description: >-
+        Sets the whole list at once; the holders of the role get the new rights immediately. Needs
+        /tenant/admin and /role/edit on the tenant, and every permission listed. Built-in roles are refused
+        (400 ROLE_READ_ONLY), as is a permission outside the catalogue (400 UNKNOWN_PERMISSION).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: string
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: roleId
+          in: path
+          description: Id of the role
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        '400':
+          description: "Bad Request: a built-in role (code ROLE_READ_ONLY) or a permission outside the catalogue (code UNKNOWN_PERMISSION)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Role not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
   /permissions:
     get:
       tags:
@@ -20277,6 +20361,61 @@ paths:
           required: true
         - in: query
           name: principal_id
+          schema:
+            type: string
+          required: true
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        '400':
+          description: Bad Request
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
+  /permissions/catalog:
+    get:
+      tags:
+        - permission
+      summary: List the permissions a custom role may carry
+      operationId: findPermissionCatalogue
+      parameters:
+        - in: header
+          name: X-Tenant
           schema:
             type: string
           required: true
@@ -47766,6 +47905,13 @@ components:
     Role:
       type: object
       properties:
+        permissions:
+          type: array
+          description: >-
+            Permissions of a custom role, accepted at creation and echoed by it; read them back through
+            /roles/{roleId}/permissions. Absent when empty.
+          items:
+            type: string
         id:
           type: string
         name:

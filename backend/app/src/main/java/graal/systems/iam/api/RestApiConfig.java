@@ -113,6 +113,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .GET("", RequestPredicates.accept(Constants.DATA_ROLE), roleHandler::findRoles)
                                 .GET("/{role_id}", RequestPredicates.accept(Constants.DATA_ROLE), roleHandler::findRoleById)
                                 .GET("/{role_id}/permissions", accept(MediaType.APPLICATION_JSON), roleHandler::findPermissionsByRoleId)
+                                .PUT("/{role_id}/permissions", RequestPredicates.contentType(MediaType.APPLICATION_JSON), roleHandler::replacePermissionsByRoleId)
                                 .POST("", RequestPredicates.accept(Constants.DATA_ROLE).and(RequestPredicates.contentType(Constants.DATA_ROLE)), roleHandler::createRole)
                                 .DELETE("/{role_id}", roleHandler::deleteRoleById)
                         )
@@ -123,6 +124,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .DELETE("/{assignment_id}", roleAssignmentHandler::deleteRoleAssignmentById)
                         )
                         .path("/permissions", api -> api
+                                .GET("/catalog", accept(MediaType.APPLICATION_JSON), roleHandler::findPermissionCatalogue)
                                 .GET("", r -> r.queryParams().containsKey("metadata"), permissionHandler::hasPermission)
                                 .GET("", accept(MediaType.APPLICATION_JSON), permissionHandler::findPermissions)
                         )
