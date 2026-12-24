@@ -50,6 +50,11 @@ public class TenantAdministrators {
         return protect(tenant, holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_CLIENT, identityId), action);
     }
 
+    /** The same for the membership and the deletion of a group: whoever joins it administers the tenant. */
+    public <T> Mono<T> protectGroup(Tenant tenant, String groupId, Mono<T> action) {
+        return protect(tenant, holds(tenant, AbstractRbacService.PRINCIPAL_TYPE_GROUP, groupId), action);
+    }
+
     private <T> Mono<T> protect(Tenant tenant, Mono<Boolean> administers, Mono<T> action) {
         return administers.flatMap(held -> held ? onlyAdministrators(tenant, action) : action);
     }

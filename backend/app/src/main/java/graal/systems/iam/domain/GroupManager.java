@@ -46,6 +46,7 @@ public class GroupManager implements GroupManagerInputPort {
     private final LocalUserRepositoryAdapter localUserRepositoryAdapter;
     private final RbacService rbacService;
     private final DirectoryReaders directoryReaders;
+    private final TenantAdministrators administrators;
 
     /**
      * Groups belong to the directory (2026-10-03): {@code /group/read} OR {@code /user/read} on the
@@ -127,8 +128,8 @@ public class GroupManager implements GroupManagerInputPort {
                             if (ScimAttributes.isScimGroup(group)) {
                                 return Mono.error(managedByScim(group));
                             }
-                            return this.localGroupRepositoryAdapter.deleteGroupById(tenant, id)
-                                    .thenReturn(group);
+                            return this.administrators.protectGroup(tenant, id, Mono.defer(() ->
+                                    this.localGroupRepositoryAdapter.deleteGroupById(tenant, id).thenReturn(group)));
                         })));
     }
 
@@ -160,17 +161,19 @@ public class GroupManager implements GroupManagerInputPort {
         // user ids exist. A user of ANOTHER tenant cannot be found here.
         return this.rbacService.doIfPermission(tenant, CommonActions.GROUP, group.getId(), CommonActions.GROUP_GRANT,
                 Mono.defer(() -> ScimAttributes.isScimGroup(group) ? Mono.<Boolean>error(managedByScim(group))
-                        : this.localUserRepositoryAdapter.findUserById(tenant, userId)
-                        .flatMap(user -> this.localGroupRepositoryAdapter.addMember(tenant, group.getId(), user.getId())
-                                .thenReturn(true))
-                        .defaultIfEmpty(false)));
+                        : this.administrators.protectGroup(tenant, group.getId(), Mono.defer(() ->
+                        this.localUserRepositoryAdapter.findUserById(tenant, userId)
+                                .flatMap(user -> this.localGroupRepositoryAdapter.addMember(tenant, group.getId(), user.getId())
+                                        .thenReturn(true))
+                                .defaultIfEmpty(false)))));
     }
 
     @Override
     public Mono<Boolean> removeMember(Tenant tenant, Group group, String userId) {
         return this.rbacService.doIfPermission(tenant, CommonActions.GROUP, group.getId(), CommonActions.GROUP_GRANT,
                 Mono.defer(() -> ScimAttributes.isScimGroup(group) ? Mono.<Boolean>error(managedByScim(group))
-                        : this.localGroupRepositoryAdapter.removeMember(tenant, group.getId(), userId)));
+                        : this.administrators.protectGroup(tenant, group.getId(), Mono.defer(() ->
+                        this.localGroupRepositoryAdapter.removeMember(tenant, group.getId(), userId)))));
     }
 
     private static User withoutPassword(User user) {
