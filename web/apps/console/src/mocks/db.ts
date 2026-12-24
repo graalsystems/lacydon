@@ -1464,6 +1464,8 @@ export type ContractRoleAssignment = {
   created: string;
   updated: string;
   metadata?: null;
+  expires_at?: string;
+  expired?: boolean;
 };
 export type ContractAssignmentRow = {
   assignment: ContractRoleAssignment;
@@ -2047,8 +2049,22 @@ export const db = {
         principal: db.principal(assignment.principal_type, assignment.principal_id),
       })),
   createAssignment: (
-    input: Omit<ContractRoleAssignment, 'id' | 'created' | 'updated'>,
+    input: Omit<ContractRoleAssignment, 'id' | 'created' | 'updated' | 'expired'>,
   ): ContractRoleAssignment => {
+    // Granting again what exists keeps one assignment and replaces its end date (ADR 0134).
+    const same = state.assignments.find(
+      (existing) =>
+        existing.role_id === input.role_id &&
+        existing.principal_id === input.principal_id &&
+        existing.principal_type === input.principal_type &&
+        existing.resource_id === input.resource_id &&
+        existing.resource_type === input.resource_type,
+    );
+    if (same) {
+      if (input.expires_at) same.expires_at = input.expires_at;
+      else delete same.expires_at;
+      return same as ContractRoleAssignment;
+    }
     const assignment: ContractRoleAssignment = {
       ...input,
       id: `asg_${state.assignments.length + 1}_${nextSuffix()}`,

@@ -24,6 +24,7 @@ import { formatRelative } from '@/lib/format';
 import { ConfirmDialog } from './confirm-dialog';
 import { PrincipalCell, principalName, ResourceCell } from './principals';
 import { RevokeButton } from './revoke-button';
+import { activeRows, expiredRowClass, useUntilColumn } from './expiry';
 import type { RoleTab } from './role-tabs';
 import { isRoleTab } from './role-tabs';
 
@@ -52,6 +53,7 @@ export function RoleDetailPage({
   const role = useQuery(roleQuery(tenantId, roleId));
   const assignments = useQuery(assignmentsQuery(tenantId));
   const holders = (assignments.data ?? []).filter((row) => row.assignment?.role_id === roleId);
+  const activeHolders = activeRows(holders).length;
   const [confirm, setConfirm] = useState(false);
   const type: 'internal' | 'custom' = role.data?.type === 'internal' ? 'internal' : 'custom';
 
@@ -82,7 +84,7 @@ export function RoleDetailPage({
     {
       id: 'holders',
       label: t('security.roles.detail.tabs.holders'),
-      badge: assignments.data ? <Badge variant="secondary">{holders.length}</Badge> : undefined,
+      badge: assignments.data ? <Badge variant="secondary">{activeHolders}</Badge> : undefined,
       content: () => (
         <HoldersTab
           tenantId={tenantId}
@@ -100,7 +102,7 @@ export function RoleDetailPage({
         title={role.data?.name ?? roleId}
         description={t('security.roles.detail.subtitle', {
           type: t(`security.roles.types.${type}`),
-          count: holders.length,
+          count: activeHolders,
         })}
         backTo={`/${tenantId}/roles`}
         state={{
@@ -225,6 +227,7 @@ function HoldersTab({
     (projects.data?.items ?? []).map((project) => [project.id ?? '', project.name ?? '']),
   );
   const now = new Date();
+  const until = useUntilColumn();
 
   const columns: ListColumn<ContractAssignmentRow>[] = [
     {
@@ -253,6 +256,7 @@ function HoldersTab({
         </span>
       ),
     },
+    until,
   ];
 
   return (
@@ -262,6 +266,7 @@ function HoldersTab({
       state={{ isPending, error, data: asPage(isPending ? undefined : holders) }}
       columns={columns}
       rowKey={(row) => row.assignment?.id ?? ''}
+      rowClassName={expiredRowClass}
       rowActions={(row) => (
         <RevokeButton tenantId={tenantId} row={row} testId={`revoke-${row.assignment?.id ?? ''}`} />
       )}

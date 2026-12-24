@@ -433,6 +433,7 @@ export function handlers() {
         principal_type?: string;
         principal_id?: string;
         role_id?: string;
+        expires_at?: string;
       };
       if (!input.role_id || !input.principal_id || !input.resource_id) {
         return HttpResponse.json(
@@ -450,6 +451,7 @@ export function handlers() {
         principal_type: input.principal_type ?? 'user',
         principal_id: input.principal_id,
         role_id: input.role_id,
+        ...(input.expires_at ? { expires_at: input.expires_at } : {}),
       });
       return HttpResponse.json(created, { status: 201, headers: MEDIA('assignment') });
     }),

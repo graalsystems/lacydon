@@ -90,6 +90,9 @@ export const TRANSLATED_CODES = [
   'SECRET_STORE_DENIED',
   'SECRET_STORE_VALUE_MISSING',
   'SECRET_STORE_NOT_CONFIGURED',
+  // ADR 0134: the end date of a role assignment.
+  'ASSIGNMENT_EXPIRY_INVALID',
+  'ASSIGNMENT_LAST_ADMINISTRATOR',
 ] as const;
 
 /**

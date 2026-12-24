@@ -80,6 +80,9 @@ export const en: DeepStrings<typeof fr> = {
         'The organisation’s external store denies access: an administrator must check its credentials (Secret store).',
       SECRET_STORE_VALUE_MISSING:
         'This secret’s value no longer exists in the external store: enter it again.',
+      ASSIGNMENT_EXPIRY_INVALID: 'The end date must be in the future and at most 5 years ahead.',
+      ASSIGNMENT_LAST_ADMINISTRATOR:
+        'This is the last permanent administrator of the organisation: grant another permanent one before setting an end date.',
       SECRET_STORE_NOT_CONFIGURED:
         'This secret lives in an external store that is no longer designated: an administrator must configure it again (Secret store).',
     },
@@ -1996,7 +1999,9 @@ export const en: DeepStrings<typeof fr> = {
       title: 'Role assignments',
       subtitle: 'Who holds which role, on which resource — users, groups and agents.',
       searchPlaceholder: 'Search a principal, a role, a resource…',
-      columns: { principal: 'Principal', role: 'Role', resource: 'Resource', since: 'Since' },
+      columns: { principal: 'Principal', role: 'Role', resource: 'Resource', since: 'Since', until: 'Until' },
+      noEnd: 'No end date',
+      expired: 'Expired',
       principalTypes: { user: 'User', group: 'Group', identity: 'Agent', client: 'Token' },
       resourceTypes: {
         tenant: 'Organisation',
@@ -2108,6 +2113,17 @@ export const en: DeepStrings<typeof fr> = {
       clientOption: '{{name}} — {{kind}}',
       role: 'Role',
       roleHelp: 'The role’s permissions apply to this resource only.',
+      expiry: 'Until',
+      expiryHelp: 'Past that date the role grants nothing. Granting it again replaces the date.',
+      expiryDate: 'Last day',
+      expiries: {
+        none: 'No end date',
+        '1d': 'In 1 day',
+        '1w': 'In 1 week',
+        '1m': 'In 1 month',
+        '3m': 'In 3 months',
+        date: 'A date',
+      },
       submit: 'Grant',
       granted: 'Role granted.',
     },

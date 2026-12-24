@@ -12,6 +12,8 @@ export type FieldKind =
   | 'text'
   | 'textarea'
   | 'number'
+  /** A calendar day, `YYYY-MM-DD` (the browser's date picker). */
+  | 'date'
   | 'select'
   | 'switch'
   /** `Record<string, string>` — labels, variables d'environnement, `--conf` Spark. */

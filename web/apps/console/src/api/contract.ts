@@ -830,6 +830,10 @@ export type ContractRoleAssignment = {
   tenant_id?: string;
   created?: string;
   updated?: string;
+  /** The assignment grants nothing from this instant on; absent: permanent. */
+  expires_at?: string;
+  /** Response only: present and true past `expires_at`. */
+  expired?: boolean;
 };
 
 export type ContractIdentity = {

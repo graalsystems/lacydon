@@ -91,6 +91,7 @@ export function ResourceListPage<T>({
   rowKey,
   rowHref,
   rowActions,
+  rowClassName,
   search,
   filters = [],
   defaultSort = null,
@@ -110,6 +111,8 @@ export function ResourceListPage<T>({
   rowKey: (row: T) => string;
   rowHref?: (row: T) => string | undefined;
   rowActions?: (row: T) => ReactNode;
+  /** Extra classes of a row, e.g. to grey one that no longer applies (say why in a cell too). */
+  rowClassName?: (row: T) => string;
   search?: { placeholder?: string; text: (row: T) => string };
   filters?: ListFilter<T>[];
   defaultSort?: SortState;
@@ -345,7 +348,11 @@ export function ResourceListPage<T>({
               {pageRows.map((row) => {
                 const href = rowHref?.(row);
                 return (
-                  <TableRow key={rowKey(row)} className="group" data-row-id={rowKey(row)}>
+                  <TableRow
+                    key={rowKey(row)}
+                    className={cn('group', rowClassName?.(row))}
+                    data-row-id={rowKey(row)}
+                  >
                     {columns.map((column, index) => (
                       <TableCell
                         key={column.id}

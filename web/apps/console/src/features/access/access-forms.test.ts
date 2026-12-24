@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
   grantDefaults,
+  grantEnd,
   grantFields,
   grantSchema,
   groupSchema,
@@ -82,8 +83,49 @@ describe('role grant', () => {
       fields
         .filter((field) => !field.visibleWhen || field.visibleWhen({ principalType: type }))
         .map((f) => f.name);
-    expect(visible('group')).toEqual(['principalType', 'principalGroup', 'roleId']);
-    expect(visible('client')).toEqual(['principalType', 'principalClient', 'roleId']);
+    expect(visible('group')).toEqual(['principalType', 'principalGroup', 'roleId', 'expiry']);
+    expect(visible('client')).toEqual(['principalType', 'principalClient', 'roleId', 'expiry']);
+  });
+
+  it('end date: permanent by default, a duration from now, or the end of the chosen day', () => {
+    const now = new Date(2026, 0, 15, 10, 30);
+    const base = { ...grantDefaults(), principalUser: 'u', roleId: 'r' };
+    expect(toGrantPayload({ type: 'project', id: 'p' }, base)).not.toHaveProperty('expires_at');
+    expect(grantEnd({ expiry: '1d' }, now)).toBe(new Date(2026, 0, 16, 10, 30).toISOString());
+    expect(grantEnd({ expiry: '1w' }, now)).toBe(new Date(2026, 0, 22, 10, 30).toISOString());
+    expect(grantEnd({ expiry: '1m' }, now)).toBe(new Date(2026, 1, 15, 10, 30).toISOString());
+    expect(grantEnd({ expiry: '3m' }, now)).toBe(new Date(2026, 3, 15, 10, 30).toISOString());
+    expect(grantEnd({ expiry: 'date', expiryDate: '2026-02-01' }, now)).toBe(
+      new Date(2026, 1, 1, 23, 59, 59).toISOString(),
+    );
+    expect(toGrantPayload({ type: 'project', id: 'p' }, { ...base, expiry: '1d' }).expires_at).toBeDefined();
+  });
+
+  it('end date: a month that is shorter ends on its last day, not in the next one', () => {
+    expect(grantEnd({ expiry: '1m' }, new Date(2026, 0, 31, 10))).toBe(
+      new Date(2026, 1, 28, 10).toISOString(),
+    );
+    expect(grantEnd({ expiry: '3m' }, new Date(2027, 10, 30, 10))).toBe(
+      new Date(2028, 1, 29, 10).toISOString(),
+    );
+  });
+
+  it('a chosen day is required, not past, and at most five years ahead', () => {
+    const base = { ...grantDefaults(), principalUser: 'u', roleId: 'r', expiry: 'date' };
+    expect(issues(grantSchema.safeParse(base))).toEqual({ expiryDate: 'required' });
+    expect(issues(grantSchema.safeParse({ ...base, expiryDate: '2000-01-01' }))).toEqual({
+      expiryDate: 'invalid',
+    });
+    expect(issues(grantSchema.safeParse({ ...base, expiryDate: '2999-01-01' }))).toEqual({
+      expiryDate: 'invalid',
+    });
+    const next = new Date().getFullYear() + 1;
+    expect(grantSchema.safeParse({ ...base, expiryDate: `${next}-06-30` }).success).toBe(true);
+    const date = grantFields(t, { users: [], groups: [], clients: [], roles: [] }).find(
+      (field) => field.name === 'expiryDate',
+    );
+    expect(date?.visibleWhen?.({ expiry: 'date' })).toBe(true);
+    expect(date?.visibleWhen?.({ expiry: '1d' })).toBe(false);
   });
 
   it('a token is targeted under the `client` type — the one the backend RBAC evaluates', () => {

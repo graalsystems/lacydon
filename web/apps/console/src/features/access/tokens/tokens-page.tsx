@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { KeyRoundIcon, PlusIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { assignmentsQuery, identitiesQuery } from '@/api/queries';
+import { activeRows } from '@/features/security/expiry';
 import { AgentBadge, asPage, ResourceListPage, type ListColumn } from '@/components/patterns';
 import { Badge } from '@/components/ui/badge';
 import { formatRelative } from '@/lib/format';
@@ -63,7 +64,7 @@ export function TokensPage({ tenantId }: { tenantId: string }) {
     ),
   ];
   const rights = new Map<string, number>();
-  for (const row of assignments.data ?? []) {
+  for (const row of activeRows(assignments.data)) {
     const principal = row.assignment?.principal_id;
     if (principal) rights.set(principal, (rights.get(principal) ?? 0) + 1);
   }
