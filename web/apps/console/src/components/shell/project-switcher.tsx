@@ -10,6 +10,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { titleWhenCut } from './title-when-cut';
 import type { ProjectChoice } from './types';
 
 /**
@@ -23,11 +25,14 @@ export function ProjectSwitcher({
   current,
   onSelect,
   onShowAll,
+  compact,
 }: {
   projects: ProjectChoice[];
   current: ProjectChoice;
   onSelect: (project: ProjectChoice) => void;
   onShowAll: () => void;
+  /** More steps follow in the path: on a phone, the chip stands for the project's name. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -36,7 +41,10 @@ export function ProjectSwitcher({
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 px-1.5 text-foreground"
+          className={cn(
+            'gap-1.5 px-1.5 text-foreground',
+            !compact && 'max-md:max-w-full max-md:min-w-0 max-md:shrink',
+          )}
           aria-label={t('topbar.switchProject')}
           data-testid="project-switcher"
         >
@@ -47,7 +55,13 @@ export function ProjectSwitcher({
             className="size-2 shrink-0 rounded-full bg-signal ring-2 ring-signal/25"
             data-testid="project-switcher-dot"
           />
-          <span className="font-semibold">{current.name}</span>
+          <span
+            className={cn('font-semibold', compact ? 'max-md:hidden' : 'max-md:truncate')}
+            data-slot="crumb-name"
+            onPointerEnter={titleWhenCut}
+          >
+            {current.name}
+          </span>
           <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
