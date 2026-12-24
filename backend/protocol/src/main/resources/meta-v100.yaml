@@ -1192,8 +1192,8 @@ paths:
       - table
       summary: Ask for the maintenance of a lake table
       description: >-
-        Queues the Trino table procedures optimize, expire_snapshots and remove_orphan_files, run on the tenant
-        running dedicated SQL engine. The engine is never started for it: the request waits, and fails after 24 h.
+        Queues the Trino table procedures optimize, expire_snapshots and remove_orphan_files, run by the tenant's
+        dedicated SQL engine, when it is running. The engine is never started for it: the request waits, and fails after 24 h.
         Needs /catalog/edit on the layer to optimize, /catalog/delete for the two others (they destroy history or
         files). One queued or running maintenance per table.
       operationId: requestTableMaintenance
