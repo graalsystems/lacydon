@@ -65,6 +65,8 @@ public enum StandardErrorCodes {
     MFA_POLICY_INVALID("MFA_POLICY_INVALID", "MFA policy invalid: %s"),
     MFA_POLICY_UPDATE_FAILED("MFA_POLICY_UPDATE_FAILED", "Can not apply the MFA policy on the identity server: %s"),
     USER_PASSWORD_NOT_PATCHABLE("USER_PASSWORD_NOT_PATCHABLE", "The password of a user is not changed by a PATCH: it is changed on the identity server"),
+    /** 403: the account administers the tenant, {@code /user/*} and {@code /identity/*} do not reach it. */
+    PRINCIPAL_ADMINISTERS_TENANT("PRINCIPAL_ADMINISTERS_TENANT", "This account administers the tenant: only a Tenant Administrator can change it, delete it or renew its secret"),
     /** 403 (security review of 2026-12-06): without /user/edit, only name and description of one's own record. */
     USER_FIELD_NOT_SELF_EDITABLE("USER_FIELD_NOT_SELF_EDITABLE", "A user changes only firstname, lastname and description of his own account: %s requires the permission to edit the user"),
     /** 400 (security review of #1035): first or last name over 255 characters, or containing a control character. */

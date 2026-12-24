@@ -30,7 +30,7 @@ class UserCreationCompensationTest {
         RbacService rbac = Mockito.mock(RbacService.class);
         Mockito.when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(i -> i.getArgument(4));
-        return new UserManager(local, remote, rbac, new DefaultInstantFactory(), Mockito.mock(DirectoryReaders.class));
+        return new UserManager(local, remote, rbac, new DefaultInstantFactory(), Mockito.mock(DirectoryReaders.class), NobodyAdministers.of(rbac));
     }
 
     private static User user() {

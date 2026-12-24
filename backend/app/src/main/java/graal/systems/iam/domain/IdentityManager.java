@@ -44,6 +44,7 @@ public class IdentityManager implements IdentityManagerInputPort {
     private final RbacService rbacService;
     /** The vault (ADR 0015): the Keycloak client secret is sealed in the database, opened for the domain. */
     private final TenantSecretStore tenantSecretStore;
+    private final TenantAdministrators administrators;
 
     /** Sealing key of an identity's secret: bound to ITS id, a value copied from another does not open. */
     private static String secretKey(Identity identity) {
@@ -146,7 +147,8 @@ public class IdentityManager implements IdentityManagerInputPort {
     public Mono<Identity> updateIdentity(Tenant tenant, Identity oldIdentity, Identity newIdentity) {
         // A PATCH goes through a JSON round trip of the OPENED identity: reseal before writing.
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, oldIdentity.getId(), CommonActions.IDENTITY_EDIT,
-                this.localIdentityRepositoryAdapter.updateIdentity(tenant, sealed(tenant, newIdentity)).map(i -> open(tenant, i))
+                this.administrators.protectIdentity(tenant, oldIdentity.getId(), Mono.defer(() -> this.localIdentityRepositoryAdapter
+                        .updateIdentity(tenant, sealed(tenant, newIdentity)).map(i -> open(tenant, i))))
         );
     }
 
@@ -175,12 +177,13 @@ public class IdentityManager implements IdentityManagerInputPort {
     public Mono<Identity> rotateIdentitySecret(Tenant tenant, String id) {
         return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id)
                 .flatMap(identity -> this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, identity.getId(), CommonActions.IDENTITY_EDIT,
-                        Mono.defer(() -> this.remoteIdentityRegistryAdapter.regenerateSecret(tenant, identity)
-                                .flatMap(plaintext -> {
-                                    identity.setSecret(plaintext);
-                                    identity.setUpdated(this.instantFactory.now());
-                                    return writeThenReconcile(tenant, identity, plaintext, RECONCILE_ATTEMPTS);
-                                }))));
+                        this.administrators.protectIdentity(tenant, identity.getId(),
+                                Mono.defer(() -> this.remoteIdentityRegistryAdapter.regenerateSecret(tenant, identity)
+                                        .flatMap(plaintext -> {
+                                            identity.setSecret(plaintext);
+                                            identity.setUpdated(this.instantFactory.now());
+                                            return writeThenReconcile(tenant, identity, plaintext, RECONCILE_ATTEMPTS);
+                                        })))));
     }
 
     /** Database ← Keycloak reconciliation attempts before declaring failure. */
@@ -232,7 +235,7 @@ public class IdentityManager implements IdentityManagerInputPort {
         // a job's identity (its Keycloak client included). /identity/delete on the identity.
         return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id)
                 .flatMap(identity -> this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, identity.getId(), CommonActions.IDENTITY_DELETE,
-                        Mono.defer(() -> {
+                        this.administrators.protectIdentity(tenant, identity.getId(), Mono.defer(() -> {
                             if (identity.isLocked()) {
                                 return Mono.error(StandardErrorCodes.IDENTITY_LOCKED.wrapAsException(id));
                             }
@@ -243,6 +246,6 @@ public class IdentityManager implements IdentityManagerInputPort {
                                     .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "client", identity.getId())))
                                     .then(Mono.defer(() -> this.rbacService.forgetResource(tenant, CommonActions.IDENTITY, identity.getId())))
                                     .thenReturn(identity);
-                        })));
+                        }))));
     }
 }

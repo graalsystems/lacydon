@@ -59,7 +59,7 @@ class PrincipalDeletionForgetsTest {
         user.setId("u");
         Mockito.when(local.findUserById(this.tenant, "u")).thenReturn(Mono.just(user));
         Mockito.when(local.deleteUserById(this.tenant, "u")).thenReturn(Mono.empty());
-        UserManager manager = new UserManager(local, remote, this.rbac, new DefaultInstantFactory(), Mockito.mock(DirectoryReaders.class));
+        UserManager manager = new UserManager(local, remote, this.rbac, new DefaultInstantFactory(), Mockito.mock(DirectoryReaders.class), NobodyAdministers.of(this.rbac));
 
         Mockito.when(remote.deleteUser(this.tenant, user)).thenReturn(Mono.error(new IllegalStateException("keycloak")));
         StepVerifier.create(manager.deleteUserById(this.tenant, "u")).expectErrorMessage("keycloak").verify();
@@ -84,7 +84,7 @@ class PrincipalDeletionForgetsTest {
         Mockito.when(local.findIdentityById(this.tenant, "i")).thenReturn(Mono.just(identity));
         Mockito.when(local.deleteIdentityById(this.tenant, "i")).thenReturn(Mono.empty());
         Mockito.when(remote.deleteIdentity(this.tenant, identity)).thenReturn(Mono.empty());
-        IdentityManager manager = new IdentityManager(new DefaultInstantFactory(), local, remote, this.rbac, null);
+        IdentityManager manager = new IdentityManager(new DefaultInstantFactory(), local, remote, this.rbac, null, NobodyAdministers.of(this.rbac));
 
         StepVerifier.create(manager.deleteIdentityById(this.tenant, "i")).expectNextCount(1).verifyComplete();
         InOrder order = Mockito.inOrder(local, this.rbac);

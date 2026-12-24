@@ -54,6 +54,7 @@ public class UserManager implements UserManagerInputPort {
     private final RbacService rbacService;
     private final InstantFactory instantFactory;
     private final DirectoryReaders directoryReaders;
+    private final TenantAdministrators administrators;
 
     @Override
     public Flux<AuditLog> getAuditLogs(Tenant tenant, User user) {
@@ -150,7 +151,8 @@ public class UserManager implements UserManagerInputPort {
         fields.put("id", User::getId);
         fields.put("origin", User::getOrigin);
         fields.put("username", User::getUsername);
-        fields.put("remote_user_id", User::getRemoteUserId);
+        // an unknown link is omitted from the patched document: '' in the database comes back null, no change
+        fields.put("remote_user_id", user -> Objects.toString(user.getRemoteUserId(), ""));
         fields.put("email", User::getEmail);
         fields.put("created", User::getCreated);
         fields.put("updated", User::getUpdated);
@@ -249,22 +251,24 @@ public class UserManager implements UserManagerInputPort {
                             if (outside.isEmpty()) {
                                 return writeOwnProfile(tenant, newUser);
                             }
+                            Mono<User> guarded = this.administrators.protectUser(tenant, oldUser.getId(), write);
                             return this.rbacService.hasPermission(tenant, CommonActions.USER, oldUser.getId(), CommonActions.USER_EDIT)
-                                    .flatMap(allowed -> allowed ? write
+                                    .flatMap(allowed -> allowed ? guarded
                                             : Mono.error(new ForbiddenException(StandardErrorCodes.USER_FIELD_NOT_SELF_EDITABLE.getError(String.join(", ", outside)))));
                         } else {
+                            Mono<User> write = Mono.defer(() -> this.localUserRepositoryAdapter.updateUser(tenant, newUser)
+                                    .flatMap(user -> {
+                                        if (user.getRemoteUserId() != null && !user.getRemoteUserId().isEmpty()) {
+                                            return this.remoteUserRegistryAdapter.updateUser(tenant, user);
+                                        } else {
+                                            return Mono.just(user);
+                                        }
+                                    }));
                             return this.rbacService.doIfPermission(tenant, CommonActions.USER, oldUser.getId(), CommonActions.USER_EDIT,
                                     Mono.defer(() -> invalidProfile(oldUser, newUser)
                                             .<Mono<User>>map(error -> Mono.error(new InternalException(error)))
-                                            .orElseGet(() -> this.localUserRepositoryAdapter.updateUser(tenant, newUser)
-                                            .flatMap(user -> {
-                                                if (user.getRemoteUserId() != null && !user.getRemoteUserId().isEmpty()) {
-                                                    return this.remoteUserRegistryAdapter.updateUser(tenant, user);
-                                                } else {
-                                                    return Mono.just(user);
-                                                }
-                                            })))
-                            );
+                                            .orElseGet(() -> notSelfEditableChanges(oldUser, newUser).isEmpty()
+                                                    ? write : this.administrators.protectUser(tenant, oldUser.getId(), write))));
                         }
                     }
                     return Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
@@ -336,7 +340,7 @@ public class UserManager implements UserManagerInputPort {
         // Administrator (/*) and the Tenant Privileged (/user/*) carry it in the catalog.
         return this.localUserRepositoryAdapter.findUserById(tenant, id)
                 .flatMap(user -> this.rbacService.doIfPermission(tenant, CommonActions.USER, user.getId(), CommonActions.USER_DELETE,
-                        Mono.defer(() -> {
+                        this.administrators.protectUser(tenant, user.getId(), Mono.defer(() -> {
                             log.info("Delete user {}/{} for tenant {}/{}", user.getUsername(), user.getId(), tenant.getName(), tenant.getId());
                             if (user.isLocked()) {
                                 return Mono.error(StandardErrorCodes.USER_LOCKED.wrapAsException(id));
@@ -346,7 +350,7 @@ public class UserManager implements UserManagerInputPort {
                                     // Debt 17: their assignments, AFTER the deletion.
                                     .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "user", user.getId())))
                                     .thenReturn(user);
-                        })))
+                        }))))
                 .map(anon());
     }
 }

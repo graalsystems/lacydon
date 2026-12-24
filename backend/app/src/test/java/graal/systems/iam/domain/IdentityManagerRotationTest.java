@@ -53,7 +53,7 @@ class IdentityManagerRotationTest {
         this.local = mock(LocalIdentityRepositoryAdapter.class);
         this.remote = mock(RemoteIdentityRegistryAdapter.class);
         this.rbac = mock(RbacService.class);
-        this.manager = new IdentityManager(instants, this.local, this.remote, this.rbac, this.store);
+        this.manager = new IdentityManager(instants, this.local, this.remote, this.rbac, this.store, NobodyAdministers.of(this.rbac));
 
         this.tenant = new Tenant();
         this.tenant.setId("energie-demo");

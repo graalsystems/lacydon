@@ -1080,6 +1080,7 @@ TeamsNotificationProcessor
 TeamsWebhookConfig
 TeamsWebhookMessageChannelAdapterImpl
 TechnicalCatalogAdapter <- CatalogBridges#metaTechnicalCatalogBridge
+TenantAdministrators
 TenantBasedReactiveAuthenticationManagerResolver <- GraalSecurityConfig#multiTenantAuthenticationManagerResolver
 TenantBillingAdapter <- BillingBridges#supportTenantBillingBridge
 TenantDataPurge
