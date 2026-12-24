@@ -53,11 +53,14 @@ export function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * The caller may not read the data a query touches (lake or table right, `SharedErrorCodes.UNAUTHORIZED`).
- * A refusal that names a `/datawarehouse/…` permission is about the warehouse, not about a table.
+ * The caller may not read the data a query touches. `DATAWAREHOUSE_TABLE_FORBIDDEN`: they read some
+ * tables, not one of these (the same answer when it does not exist). `UNAUTHORIZED`: they read none;
+ * one that names a `/datawarehouse/…` permission is about the warehouse, not about a table.
  */
 export function isDataReadRefusal(error: unknown): boolean {
-  if (!(error instanceof ApiError) || error.code !== 'UNAUTHORIZED') return false;
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === 'DATAWAREHOUSE_TABLE_FORBIDDEN') return error.status === 403;
+  if (error.code !== 'UNAUTHORIZED') return false;
   if (error.status !== 400 && error.status !== 403) return false;
   return !errorDetail(error)?.includes('/datawarehouse/');
 }

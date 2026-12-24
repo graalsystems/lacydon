@@ -13,6 +13,12 @@ describe('isDataReadRefusal', () => {
     expect(classifyError(refusal(400, 'no'))).toBe('forbidden');
   });
 
+  it('recognizes the refusal of one table to a caller who reads others', () => {
+    const error = refusal(403, 'Table forbidden', 'DATAWAREHOUSE_TABLE_FORBIDDEN');
+    expect(isDataReadRefusal(error)).toBe(true);
+    expect(classifyError(error)).toBe('forbidden');
+  });
+
   it('leaves alone a broken query, an expired session and a refusal of the warehouse itself', () => {
     expect(isDataReadRefusal(refusal(400, 'line 1:8', 'DATAWAREHOUSE_QUERY_INVALID'))).toBe(false);
     expect(isDataReadRefusal(refusal(401, 'no'))).toBe(false);

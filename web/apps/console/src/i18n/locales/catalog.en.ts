@@ -285,7 +285,7 @@ export const catalogAccessEn = {
   },
   refusal: {
     title: 'Reading not allowed',
-    table: 'You do not have the right to read this table. Ask someone who can share it.',
-    query: 'You do not have the right to read one of the tables of this query. Ask someone who can share it.',
+    table: 'You cannot read this table, or it does not exist. Ask its owner for access.',
+    query: 'You cannot read a table of this query, or it does not exist. Ask its owner for access.',
   },
 };

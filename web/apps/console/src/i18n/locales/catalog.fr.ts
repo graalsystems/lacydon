@@ -297,8 +297,8 @@ export const catalogAccessFr = {
   },
   refusal: {
     title: 'Lecture non autorisée',
-    table: 'Vous n’avez pas le droit de lire cette table. Demandez à une personne qui peut la partager.',
+    table: 'Vous ne pouvez pas lire cette table, ou elle n’existe pas. Demandez l’accès à son propriétaire.',
     query:
-      'Vous n’avez pas le droit de lire une des tables de cette requête. Demandez à une personne qui peut la partager.',
+      'Vous ne pouvez pas lire une des tables de cette requête, ou elle n’existe pas. Demandez l’accès à son propriétaire.',
   },
 };

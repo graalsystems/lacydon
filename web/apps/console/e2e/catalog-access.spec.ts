@@ -99,7 +99,7 @@ test('reading a table without the right says whom to ask', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('graal.mock.lake-read', 'refused'));
   await signIn(page, `${TABLE}?tab=preview`);
   await expect(page.getByTestId('resource-state-forbidden')).toContainText(
-    'Vous n’avez pas le droit de lire cette table',
+    'Vous ne pouvez pas lire cette table',
   );
   await shoot(page, 'refusal-preview');
 
@@ -107,7 +107,7 @@ test('reading a table without the right says whom to ask', async ({ page }) => {
   await expect(page.getByTestId('sql-query-form')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('sql-query-form-submit').click();
   await expect(page.getByTestId('sql-query-form-error')).toContainText(
-    'Vous n’avez pas le droit de lire une des tables de cette requête',
+    'Vous ne pouvez pas lire une des tables de cette requête',
   );
   await shoot(page, 'refusal-query');
 });
