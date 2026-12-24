@@ -64,6 +64,10 @@ import java.util.Set;
  * <strong>Nothing is ever deleted</strong>: neither a provider created by hand (Diametral's Entra), nor a
  * provider whose entry has been removed from the list.</p>
  *
+ * <p>A declared provider is changed here only: the API refuses {@code PATCH} and {@code DELETE} on it
+ * ({@code IDENTITY_PROVIDER_DECLARED}), and the pass removes the endpoints nobody declared BEFORE it switches any
+ * linking on (an entry whose update fails is not linked).</p>
+ *
  * <p><strong>No secret goes through the chart values.</strong> Only the types {@code keycloak-oidc} and
  * {@code oidc} are admitted, for a PUBLIC client of the upstream SSO (PKCE S256): the Keycloak broker requires a
  * {@code client_secret}, it receives {@value #PUBLIC_CLIENT_SECRET}, which a public client ignores. An entry
@@ -96,6 +100,12 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
     static final Set<String> TYPES = Set.of(IdentityProviderTypes.KEYCLOAK_OIDC, IdentityProviderTypes.OIDC);
     static final Set<String> FIELDS = Set.of("tenant", "name", "type", "clientId", "discoveryUrl", "defaultScope", "autoRedirect",
             "linkExistingAccountsByEmail");
+    /**
+     * What redirects a sign-in and is never declared: they override the discovery document, so they have no place on a
+     * declared provider.
+     */
+    static final List<String> UNDECLARED_ENDPOINTS = List.of("authorization_url", "token_url", "issuer", "jwks_url",
+            "userinfo_url", "logout_url");
     static final String DESCRIPTION = "Declared by the operator (api.declaredIdentityProviders, ADR 0129)";
 
     /** An entry of the list, validated. */
@@ -116,11 +126,11 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
     @Autowired
     public DeclaredIdentityProviders(IdentityProviderManagerInputPort identityProviders, RemoteIdentityProviderRegistryAdapter keycloak,
                                      TenantRegistryAdapter tenants, ObjectProvider<LeaderElection> leadership, InstantFactory instantFactory,
-                                     @Value("${graal.iam.declared-identity-providers:}") String declared,
+                                     DeclaredIdentityProviderList declared,
                                      @Value("${graal.iam.declared-identity-providers-interval:PT5M}") Duration interval,
                                      @Value("${keycloak.issuers:}") String issuers) {
         this(identityProviders, keycloak, tenants, leadership.getIfAvailable(() -> LeaderElection.ALWAYS), instantFactory,
-                parse(declared), interval, issuers);
+                declared.entries(), interval, issuers);
     }
 
     public DeclaredIdentityProviders(IdentityProviderManagerInputPort identityProviders, RemoteIdentityProviderRegistryAdapter keycloak,
@@ -352,6 +362,12 @@ public class DeclaredIdentityProviders implements SmartLifecycle {
             if (!Objects.equals(IdentityProviderTypes.config(current, "discovery_url").orElse(null), entry.discoveryUrl())) {
                 metadata.put("discovery_url", entry.discoveryUrl());
                 differences.add("discovery_url");
+            }
+            for (String endpoint : UNDECLARED_ENDPOINTS) {
+                if (metadata.containsKey(endpoint)) {
+                    metadata.remove(endpoint);
+                    differences.add(endpoint + " removed");
+                }
             }
             if (entry.defaultScope() != null
                     && !Objects.equals(IdentityProviderTypes.config(current, "default_scope").orElse(null), entry.defaultScope())) {

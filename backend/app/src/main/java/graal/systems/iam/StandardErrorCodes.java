@@ -60,6 +60,7 @@ public enum StandardErrorCodes {
     IDENTITY_PROVIDER_CREATION_FAILED("IDENTITY_PROVIDER_CREATION_FAILED", "Can not create the identity provider %s"),
     IDENTITY_PROVIDER_DELETION_FAILED("IDENTITY_PROVIDER_DELETION_FAILED", "Can not delete the identity provider %s"),
     IDENTITY_PROVIDER_UPDATE_FAILED("IDENTITY_PROVIDER_UPDATE_FAILED", "Can not update the identity provider %s on the identity server: nothing was changed"),
+    IDENTITY_PROVIDER_DECLARED("IDENTITY_PROVIDER_DECLARED", "Identity provider %s is declared in the deployment (api.declaredIdentityProviders): change it there"),
     IDENTITY_PROVIDER_INVALID("IDENTITY_PROVIDER_INVALID", "Identity provider invalid: %s"),
     MFA_POLICY_INVALID("MFA_POLICY_INVALID", "MFA policy invalid: %s"),
     MFA_POLICY_UPDATE_FAILED("MFA_POLICY_UPDATE_FAILED", "Can not apply the MFA policy on the identity server: %s"),

@@ -41,6 +41,9 @@ import java.util.Optional;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIdentityProviderRegistryAdapter {
 
+    private static final List<String> ENDPOINT_CONFIGURATION = List.of("authorizationUrl", "tokenUrl", "issuer",
+            "userInfoUrl", "logoutUrl", "jwksUrl", "useJwksUrl");
+
     private final Keycloak keycloakAdminClient;
 
     /**
@@ -214,6 +217,11 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         // ADR 0129: the discovery document (or SAML descriptor) is READ AGAIN — a changed URL
                         // carried over to the database, not to the endpoints imported at creation.
                         Map<String, String> base = new HashMap<>(current.getConfig() == null ? Map.of() : current.getConfig());
+                        if (IdentityProviderTypes.isOidc(identityProvider.getType())) {
+                            // The endpoints come from the discovery document and the provider's own keys, never from
+                            // what the realm held: a key removed from the provider must disappear there too.
+                            base.keySet().removeAll(ENDPOINT_CONFIGURATION);
+                        }
                         base.putAll(imported(realm, identityProvider));
                         IdentityProviderRepresentation wanted = KeycloakFederation.identityProvider(identityProvider, base);
                         if (identityProvider.getClientId() == null && current.getConfig() != null) {

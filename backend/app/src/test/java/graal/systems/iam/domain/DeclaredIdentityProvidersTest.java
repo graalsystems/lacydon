@@ -13,6 +13,7 @@ import graal.systems.security.rbac.RbacService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -302,6 +303,38 @@ class DeclaredIdentityProvidersTest {
 
         assertThat(this.store.of(this.diametral)).hasSize(1);
         assertThat(this.store.updates + this.store.creates).isZero();
+        assertThat(this.linkedSeen).containsExactly(Set.of());
+    }
+
+    @Test
+    @DisplayName("endpoints nobody declared are removed, reported and not sent to Keycloak, BEFORE the linking is switched on")
+    void undeclaredEndpointsAreRemoved() {
+        reconciler("[" + SSO + "]").reconcile().block();
+        IdentityProvider sso = only("SSO Diametral");
+        List<String> keys = List.of("authorization_url", "token_url", "issuer", "jwks_url", "userinfo_url", "logout_url");
+        keys.forEach(key -> sso.getMetadata().set(key, "https://elsewhere.example/" + key));
+        this.linkedSeen.clear();
+
+        List<String> changes = reconciler("[" + SSO + "]").reconcile().block();
+
+        assertThat(changes).singleElement().asString().contains(keys);
+        assertThat(only("SSO Diametral").getMetadata().any()).doesNotContainKeys(keys.toArray(String[]::new));
+        ArgumentCaptor<IdentityProvider> sent = ArgumentCaptor.forClass(IdentityProvider.class);
+        verify(this.keycloak).updateIdentityProvider(any(), sent.capture());
+        assertThat(sent.getValue().getMetadata().any()).doesNotContainKeys(keys.toArray(String[]::new));
+        assertThat(this.linkedSeen).containsExactly(Set.of(sso.getId()));
+    }
+
+    @Test
+    @DisplayName("endpoints that can not be removed: the linking is not switched on for that provider")
+    void noLinkingWhileTheEndpointsRemain() {
+        reconciler("[" + SSO + "]").reconcile().block();
+        only("SSO Diametral").getMetadata().set("token_url", "https://elsewhere.example/token");
+        when(this.keycloak.updateIdentityProvider(any(), any())).thenReturn(Mono.error(new IllegalStateException("down")));
+        this.linkedSeen.clear();
+
+        reconciler("[" + SSO + "]").reconcile().block();
+
         assertThat(this.linkedSeen).containsExactly(Set.of());
     }
 
