@@ -594,14 +594,14 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
      */
     private Mono<Optional<LowCodeS3Credentials.Resolved>> lowCodeS3(Tenant tenant, Job job, JobRun jobRun) {
         if (this.lowCodeS3Credentials != null && job.getLabels() != null
-                && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BUCKET))
-                && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BRIDGE))) {
+                && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.YarnBridgeMetadata.LABEL_BUCKET))
+                && StringUtils.isNotBlank(job.getLabels().get(graal.systems.system.YarnBridgeMetadata.LABEL_BRIDGE))) {
             // YARN bridge (ADR 0054): the run reads the application's staging and data, and writes its output,
             // in the bridge's bucket — same rules as low-code (job identity, project label). The bridge's job is
             // recognized by its LABELS: `bridgeId` is not a column of `job`, it is null for a job re-read from the database
             // (on dev on 2026-10-23, the ApplicationMaster had no key: "No AWS Credentials provided").
             return this.lowCodeS3Credentials.resolveNamed(tenant, job,
-                    job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BUCKET), true);
+                    job.getLabels().get(graal.systems.system.YarnBridgeMetadata.LABEL_BUCKET), true);
         }
         if (this.lowCodeS3Credentials != null && HadoopS3Access.applies(job.getOptions())) {
             // apachehadoop, apachemapreduce, apachesqoop: the bucket named in s3a:// by the job or its run, under
@@ -1806,7 +1806,7 @@ public class KubernetesJobSchedulerAdapter implements JobSchedulerAdapter, Runti
      * distributed} mode.
      */
     static Optional<String> distributedYarnApplication(Job job, JobRun run) {
-        if (job.getLabels() == null || StringUtils.isBlank(job.getLabels().get(graal.systems.system.yarn.YarnApplications.LABEL_BRIDGE))
+        if (job.getLabels() == null || StringUtils.isBlank(job.getLabels().get(graal.systems.system.YarnBridgeMetadata.LABEL_BRIDGE))
                 || run.getParameters() == null || run.getParameters().isEmpty()) {
             return Optional.empty();
         }
