@@ -551,10 +551,11 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "ra.resource_type as \"ra_resource_type\"," +
                         "ra.updated as \"ra_updated\"," +
                         "ra.created as \"ra_created\"" +
-                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
+                        // A machine token is assigned and checked as 'client'; 'identity' rows written by
+                        // earlier calls are still listed, so that they can be seen and revoked.
+                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type in ('client', 'identity')")
                 .bind("tenant_id", tenant.getId())
                 .bind("principal_id", identity.getId())
-                .bind("principal_type", "identity")
                 .map(this.roleAndAssignmentMapper)
                 .all();
     }

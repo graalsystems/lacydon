@@ -36,6 +36,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -122,22 +123,8 @@ public class RoleManager implements RoleManagerInputPort {
 
     @Override
     public Mono<Boolean> hasPermission(Tenant tenant, String permission, String resourceType, String resourceId) {
-        return ReactiveSecurityContextHolder.getContext()
-                .map(SecurityContext::getAuthentication)
-                .flatMap(a -> {
-                    InternalAuthentication authentication = (InternalAuthentication) a;
-
-                    // Grant if from another API (internal client)
-                    if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                        // A machine token only grants if it is the PLATFORM's (role platform-admin): before, any
-                        // token of the admin realm, and `return null` (hence a 500) for a client of another realm (2026-10-03).
-                        return this.rbacService.isPlatformAdministrator();
-                        // If authentication from user, grant if user has action /<<resource type>>/grant
-                    } else if (AuthenticationType.USER.equals(authentication.getType())) {
-                        return this.rbacService.hasPermission(tenant, Scope.of(resourceType, resourceId, permission), "user", authentication.getUser().getId());
-                    }
-                    return Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
-                });
+        // The answer of the enforcement itself (groups, wildcards, platform administrator): it cannot diverge from it.
+        return this.rbacService.hasPermission(tenant, Scope.of(resourceType, resourceId, permission));
     }
 
     @Transactional(readOnly = true)
@@ -300,7 +287,16 @@ public class RoleManager implements RoleManagerInputPort {
     @Transactional(readOnly = true)
     @Override
     public Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId) {
-        return this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId);
+        // Asked about THEMSELVES, the caller gets what the enforcement would grant them, groups included; about
+        // another principal, the assignments of that principal alone.
+        return ReactiveSecurityContextHolder.getContext()
+                .map(context -> context.getAuthentication() instanceof InternalAuthentication authentication
+                        && authentication.getType().toString().toLowerCase(Locale.ROOT).equals(principalType)
+                        && principalId.equals(AbstractRbacService.principalIdOf(authentication)))
+                .defaultIfEmpty(false)
+                .flatMapMany(self -> self
+                        ? this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, resourceId)
+                        : this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId));
     }
 
     @Transactional(readOnly = true)

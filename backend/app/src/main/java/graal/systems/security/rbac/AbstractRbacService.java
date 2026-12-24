@@ -59,6 +59,30 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
+     * The permission patterns of the assignments of ONE principal that apply to a resource: those on the resource
+     * and those on the tenant. None by default; {@code LocalRbacServiceImpl} reads them from {@code s_iam}.
+     */
+    protected Flux<String> assignedPermissions(Tenant tenant, String principalType, String principalId,
+                                               String resourceType, String resourceId) {
+        return Flux.empty();
+    }
+
+    @Override
+    public Flux<String> effectivePermissions(Tenant tenant, String principalType, String principalId,
+                                             String resourceType, String resourceId) {
+        Flux<String> own = assignedPermissions(tenant, principalType, principalId, resourceType, resourceId);
+        if (!PRINCIPAL_TYPE_USER.equals(principalType)) {
+            return own.distinct();
+        }
+        // The groups are read in full first: no cursor stays open while their assignments are read.
+        return own.concatWith(groupsOf(tenant, principalId)
+                        .collectList()
+                        .flatMapIterable(groups -> groups)
+                        .concatMap(groupId -> assignedPermissions(tenant, PRINCIPAL_TYPE_GROUP, groupId, resourceType, resourceId)))
+                .distinct();
+    }
+
+    /**
      * Realm role required on the <strong>machine</strong> tokens of the platform realm ({@code admin})
      * for them to be treated as omnipotent internal calls. Empty = no role required
      * (legacy behavior). Realm contract: {@code dev/keycloak/README.md} §3.
