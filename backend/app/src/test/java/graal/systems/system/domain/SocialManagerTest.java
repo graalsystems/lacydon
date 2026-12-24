@@ -45,11 +45,12 @@ class SocialManagerTest {
                 .containsExactly(Scope.of("project", "p", "/endpoint/read"), Scope.of("endpoint", "r", "/endpoint/read"));
         assertThat(SocialManager.readScopes(resource(SocialResource.CATALOG, null, null)))
                 .containsExactly(Scope.of("catalog", "r", "/catalog/read"));
-        // a database and a table are read through their catalog
+        // a database and a table are read on themselves or on an ancestor
         assertThat(SocialManager.readScopes(resource(SocialResource.DATABASE, "layer", "layer")))
-                .containsExactly(Scope.of("catalog", "layer", "/catalog/read"));
+                .containsExactly(Scope.of("catalog", "r", "/catalog/read"), Scope.of("catalog", "layer", "/catalog/read"));
         assertThat(SocialManager.readScopes(resource(SocialResource.TABLE, "db", "layer")))
-                .containsExactly(Scope.of("catalog", "layer", "/catalog/read"));
+                .containsExactly(Scope.of("catalog", "r", "/catalog/read"), Scope.of("catalog", "db", "/catalog/read"),
+                        Scope.of("catalog", "layer", "/catalog/read"));
         // an orphan table (database gone): no scope, hence nobody
         assertThat(SocialManager.readScopes(resource(SocialResource.TABLE, "db", null))).isEmpty();
     }

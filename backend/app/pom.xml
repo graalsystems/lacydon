@@ -888,6 +888,13 @@
             <artifactId>trino-jdbc</artifactId>
             <version>436</version>
         </dependency>
+        <!-- ADR 0131: the engine's own SQL grammar (Apache-2.0, the generated ANTLR parser only), to read which tables
+             a query names before it reaches the engine. Same version as the Trino image. -->
+        <dependency>
+            <groupId>io.trino</groupId>
+            <artifactId>trino-grammar</artifactId>
+            <version>483</version>
+        </dependency>
         <!-- Debt 11 (2026-10-03): snowflake-jdbc 3.28.0 (85 MB, a third of the jar) REMOVED. An external
              Snowflake warehouse answers 501 datawarehouse.driver.snowflake, like MySQL/Oracle/DB2
              (JdbcDataWarehouseSqlAdapter#missingFeature tests for the driver's presence); the v1 console

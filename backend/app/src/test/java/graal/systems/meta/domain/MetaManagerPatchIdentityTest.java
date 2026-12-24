@@ -65,6 +65,8 @@ class MetaManagerPatchIdentityTest {
         // The permission is granted on the PATH's layer: we look at where the write then goes.
         when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(inv -> inv.getArgument(4));
+        when(rbac.grantedResources(any(Tenant.class), anyString(), anyString()))
+                .thenReturn(Mono.just(graal.systems.security.rbac.GrantedResources.ALL));
         when(layers.updateLayer(any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
         when(databases.updateDatabase(any(), any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(2)));
         when(tables.updateTable(any(), any(), any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(3)));

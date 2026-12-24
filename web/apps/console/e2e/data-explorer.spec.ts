@@ -70,6 +70,28 @@ test.describe('data explorer', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a table of the lake on a dedicated Trino: read under its catalog, its schema and its name', async ({
+    page,
+  }) => {
+    const statements: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/queries'))
+        statements.push((request.postDataJSON() as { sql: string }).sql);
+    });
+    await signIn(page, `/${ADMIN}/sql/dwh_trino_conso?tab=tables`);
+
+    const name = 'iceberg.t_energie_demo.conso_temperature';
+    await page.getByRole('link', { name: `Ouvrir la table ${name}` }).click();
+    await expect(page.getByTestId('warehouse-table-columns')).toContainText('libelle');
+    await expect(page.getByTestId('warehouse-table-preview').getByRole('cell', { name: 'row 1', exact: true })).toBeVisible();
+    const quoted = '"iceberg"."t_energie_demo"."conso_temperature"';
+    expect(new Set(statements)).toEqual(new Set([`SHOW COLUMNS FROM ${quoted}`, `SELECT * FROM ${quoted}`]));
+
+    await page.getByTestId('warehouse-table-query').click();
+    await page.waitForURL((url) => url.searchParams.get('sql') !== null);
+    expect(new URL(page.url()).searchParams.get('sql')).toBe(`SELECT * FROM ${quoted} LIMIT 100`);
+  });
+
   test('a stream: topics, partitions, latest messages, value never rendered as HTML', async ({ page }) => {
     const errors = watchConsole(page);
     await signIn(page, `/${ADMIN}/streams/str_measures_desks?tab=explore`);

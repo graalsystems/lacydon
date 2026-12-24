@@ -12,6 +12,7 @@ package graal.systems.system.timeline.local;
 import graal.systems.core.Tenant;
 import graal.systems.system.SearchDocument;
 import graal.systems.system.SearchHit;
+import graal.systems.security.rbac.GrantedResources;
 import graal.systems.system.adapter.SearchOperationAdapter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,8 +42,10 @@ import java.util.regex.Pattern;
  *       {@code ILIKE} on the name, for a substring in the middle of a word ({@code "ventes"} finds
  *       {@code "previsions-ventes-2026"}). {@code simple} dictionary: no stemming, technical
  *       names and both languages of the console are treated alike.</li>
- *   <li><strong>Never any permission here</strong>: the domain removes each result that the caller
- *       cannot read. This repository only knows the tenant, bound as a parameter in every branch.</li>
+ *   <li><strong>Permissions</strong>: the catalog branches take what the caller reads ({@code /catalog/read},
+ *       ADR 0131) as parameters, so that the limit applies to readable objects: a layer or a database is found
+ *       when it is granted or holds something granted, a table when it is granted itself or through its
+ *       database or layer. For every other type the domain removes each result that the caller cannot read.</li>
  *   <li>Never {@code secret}, {@code identity}, {@code user}: no branch reads these tables.</li>
  * </ul>
  *
@@ -70,8 +73,15 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
             branch(SearchHit.WORKFLOW, "s_system.workflow x", "x.project_id", "null", "null"),
             branch(SearchHit.INFRASTRUCTURE, "s_system.infrastructure x", "null", "null", "null"),
             branch(SearchHit.ENDPOINT, "s_system.endpoint x", "x.project_id", "null", "null"),
-            branch(SearchHit.CATALOG, "s_meta.layer x", "null", "x.id", "null"),
-            branch(SearchHit.DATABASE, "s_meta.database x", "null", "x.layer_id", "x.id"),
+            branch(SearchHit.CATALOG, "s_meta.layer x", "null", "x.id", "null")
+                    + " and (:all_catalog or x.id = any(:catalog) or exists (select 1 from s_meta.database d "
+                    + "where d.tenant_id = x.tenant_id and d.layer_id = x.id and (d.id = any(:catalog) or exists "
+                    + "(select 1 from s_meta.\"table\" t where t.tenant_id = d.tenant_id and t.database_id = d.id "
+                    + "and t.id = any(:catalog)))))",
+            branch(SearchHit.DATABASE, "s_meta.database x", "null", "x.layer_id", "x.id")
+                    + " and (:all_catalog or x.id = any(:catalog) or x.layer_id = any(:catalog) or exists "
+                    + "(select 1 from s_meta.\"table\" t where t.tenant_id = x.tenant_id and t.database_id = x.id "
+                    + "and t.id = any(:catalog)))",
             // A table is read through its catalog: the layer comes from its database (join WITHIN the tenant).
             // 2026-10-19: its tags and glossary terms go into the document ("pii", "chiffre
             // d'affaires" find the table); a table gone from the engine (dropped) is no longer found.
@@ -82,7 +92,8 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
                     + "|| coalesce((select string_agg(gt.name, ' ') from s_meta.table_glossary_term tg join s_meta.glossary_term gt "
                     + "on gt.id = tg.term_id where tg.table_id = x.id), '')) as document "
                     + "from s_meta.\"table\" x join s_meta.database d on d.tenant_id = x.tenant_id and d.id = x.database_id "
-                    + "where x.tenant_id = :tenant_id and x.status <> 'dropped'");
+                    + "where x.tenant_id = :tenant_id and x.status <> 'dropped' "
+                    + "and (:all_catalog or x.id = any(:catalog) or x.database_id = any(:catalog) or d.layer_id = any(:catalog))");
 
     static final String SQL = "with q as (select to_tsquery('simple', :tsquery) as query) "
             + "select h.type, h.id, h.name, h.description, h.project_id, h.layer_id, h.database_id, h.updated, "
@@ -118,7 +129,7 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
     }
 
     @Override
-    public Flux<SearchHit> findByQuery(Tenant tenant, String query, int limit) {
+    public Flux<SearchHit> findByQuery(Tenant tenant, String query, int limit, GrantedResources catalogRead) {
         if (tenant == null || query == null || query.isBlank()) {
             return Flux.empty();
         }
@@ -127,6 +138,8 @@ public class R2dbcSearchOperationAdapterImpl implements SearchOperationAdapter {
                 .bind("tsquery", tsquery(query))
                 .bind("pattern", pattern(query))
                 .bind("limit", limit)
+                .bind("all_catalog", catalogRead.all())
+                .bind("catalog", catalogRead.ids().toArray(new String[0]))
                 .map((row, meta) -> new SearchHit(
                         row.get("type", String.class),
                         row.get("id", String.class),

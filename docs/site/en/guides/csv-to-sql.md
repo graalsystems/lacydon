@@ -209,6 +209,7 @@ statement** (`SELECT`, `WITH`, `SHOW`, `DESCRIBE`, `EXPLAIN`).
 | `FileNotFoundError: /workspace/sales.csv`                  | The CSV is not in the job's `libraries`, or did not have that name when uploaded                           |
 | `501 feature_disabled` on `POST /datawarehouses`            | No `infrastructure_id`: the Trino is always dedicated to your organization                                 |
 | `400 DATAWAREHOUSE_QUERY_FORBIDDEN`                         | The query reads a table outside the warehouse, or it is not a read statement                               |
+| `403 DATAWAREHOUSE_TABLE_FORBIDDEN`                          | You cannot read one of the tables of the query, or it does not exist                                       |
 | The column types are not the expected ones                  | pandas guesses the CSV's types: set `dtype=` in `read_csv`, or convert before `write_table`               |
 
 ## Go further

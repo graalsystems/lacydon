@@ -261,7 +261,7 @@ public class RoleManager implements RoleManagerInputPort {
                                 : Mono.<RoleAssignment>error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
                         // If authentication from user, grant if user has action /<<resource type>>/grant
                     } else if (AuthenticationType.USER.equals(authentication.getType())) {
-                        return this.rbacService.doIfPermission(tenant, assignment.getResourceType(), assignment.getResourceId(), CommonActions.S + assignment.getResourceType() + CommonActions.S + CommonActions.GRANT,
+                        return ifMayShare(tenant, assignment.getResourceType(), assignment.getResourceId(),
                                 Mono.defer(() -> checkedCreation(tenant, assignment))
                         );
                     }
@@ -288,7 +288,7 @@ public class RoleManager implements RoleManagerInputPort {
                         // - can not change inherited roles // TODO
                         // - change grant if user has action /<<resource type>>/grant
                     } else if (AuthenticationType.USER.equals(authentication.getType())) {
-                        return this.rbacService.doIfPermission(tenant, assignment.getResourceType(), assignment.getResourceId(), CommonActions.S + assignment.getResourceType() + CommonActions.S + CommonActions.GRANT,
+                        return ifMayShare(tenant, assignment.getResourceType(), assignment.getResourceId(),
                                 this.roleRepositoryAdapter.deleteRoleAssignment(tenant, assignment)
                         );
                     }
@@ -341,11 +341,37 @@ public class RoleManager implements RoleManagerInputPort {
                         .map(p -> new RoleAndPrincipalAndAssignment(r.getRole(), r.getAssignment(), p))));
     }
 
-    /** /tenant/admin, or the permission to share the resource ({@code /<type>/grant} on it). */
+    /** /tenant/admin, or the permission to share the resource ({@code /<type>/grant} on it or on an ancestor). */
     private Mono<Boolean> canGrant(Tenant tenant, String type, String id) {
-        return this.rbacService.hasAnyPermissions(tenant, List.of(
-                Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
-                Scope.of(type, id, CommonActions.S + type + CommonActions.S + CommonActions.GRANT)));
+        return grantScopes(tenant, type, id).flatMap(scopes -> {
+            List<Scope> any = new java.util.ArrayList<>(scopes);
+            any.add(0, Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN));
+            return this.rbacService.hasAnyPermissions(tenant, any);
+        });
+    }
+
+    /** {@code /<type>/grant} on the resource, then on what contains it (the owner of a layer shares its tables). */
+    private Mono<List<Scope>> grantScopes(Tenant tenant, String type, String id) {
+        String grant = CommonActions.S + type + CommonActions.S + CommonActions.GRANT;
+        return this.resourceRegistryAdapter.ancestors(tenant, type, id)
+                .startWith(id)
+                .map(resource -> Scope.of(type, resource, grant))
+                .collectList();
+    }
+
+    /**
+     * The work of a sharing write, under the permission to share. The refusal names the resource asked for only:
+     * the ids of its ancestors are not the business of a caller who may not share it.
+     */
+    private <T> Mono<T> ifMayShare(Tenant tenant, String type, String id, Mono<T> work) {
+        return grantScopes(tenant, type, id).flatMap(scopes -> {
+            String grant = scopes.get(0).getPermission();
+            if (scopes.size() == 1) {
+                return this.rbacService.doIfPermission(tenant, type, id, grant, work);
+            }
+            return this.rbacService.hasAnyPermissions(tenant, scopes).flatMap(may -> may ? work
+                    : this.rbacService.doIfPermission(tenant, type, id, grant, work));
+        });
     }
 
     /** Does the assignment concern the caller themselves (user)? */

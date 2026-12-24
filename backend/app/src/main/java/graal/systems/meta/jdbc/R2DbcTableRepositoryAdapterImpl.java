@@ -11,6 +11,7 @@ package graal.systems.meta.jdbc;
  * #L%
  */
 
+import graal.systems.security.rbac.GrantedResources;
 import graal.systems.core.Database;
 import graal.systems.core.Layer;
 import graal.systems.core.Metadata;
@@ -358,6 +359,62 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .all();
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<Table> findVisibleTables(Tenant tenant, Layer layer, Database database, java.util.Set<String> resourceIds) {
+        if (resourceIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return this.databaseClient
+                .sql(SELECT + " where t.tenant_id = :tenant_id and t.database_id = :database_id and t.id = any(:ids) order by t.technical_name")
+                .bind("tenant_id", tenant.getId())
+                .bind("database_id", database.getId())
+                .bind("ids", resourceIds.toArray(new String[0]))
+                .map(this.tableMapper)
+                .all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Flux<TableEngine> findEngineTables(Tenant tenant, GrantedResources granted) {
+        if (granted.isEmpty()) {
+            return Flux.empty();
+        }
+        return engineTables("""
+                select t.engine_catalog, t.engine_namespace, t.engine_name
+                """, tenant, granted, "")
+                .map((row, meta) -> new TableEngine(row.get("engine_catalog", String.class), row.get("engine_namespace", String.class),
+                        row.get("engine_name", String.class))).all();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<Boolean> existsEngineTable(Tenant tenant, TableEngine table, GrantedResources granted) {
+        if (granted.isEmpty() || table.catalog() == null || table.namespace() == null || table.name() == null) {
+            return Mono.just(false);
+        }
+        return engineTables("select 1", tenant, granted,
+                " and t.engine_catalog = :catalog and t.engine_namespace = :namespace and t.engine_name = :name limit 1")
+                .bind("catalog", table.catalog())
+                .bind("namespace", table.namespace())
+                .bind("name", table.name())
+                .map((row, meta) -> true)
+                .first()
+                .defaultIfEmpty(false);
+    }
+
+    /** The queryable engine tables of the granted tables: the one definition of "readable by the engine". */
+    private DatabaseClient.GenericExecuteSpec engineTables(String select, Tenant tenant, GrantedResources granted, String and) {
+        DatabaseClient.GenericExecuteSpec spec = this.databaseClient.sql(select + """
+                 from s_meta."table" t
+                join s_meta.database d on d.tenant_id = t.tenant_id and d.id = t.database_id
+                where t.tenant_id = :tenant_id and t.status = 'active' and t.engine_catalog is not null
+                and t.engine_namespace is not null and t.engine_name is not null
+                """ + (granted.all() ? "" : " and (t.id = any(:ids) or d.id = any(:ids) or d.layer_id = any(:ids))") + and)
+                .bind("tenant_id", tenant.getId());
+        return granted.all() ? spec : spec.bind("ids", granted.ids().toArray(new String[0]));
+    }
+
     @Override
     public Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName) {
         return this.databaseClient
@@ -395,8 +452,11 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
     static SearchSql candidates(Tenant tenant, TableSearchQuery query) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("tenant_id", tenant.getId());
-        p.put("layers", query.readableLayerIds().toArray(new String[0]));
-        StringBuilder where = new StringBuilder("t.tenant_id = :tenant_id and l.id = any(:layers)");
+        StringBuilder where = new StringBuilder("t.tenant_id = :tenant_id");
+        if (!query.readable().all()) {
+            p.put("readable", query.readable().ids().toArray(new String[0]));
+            where.append(" and (t.id = any(:readable) or d.id = any(:readable) or l.id = any(:readable))");
+        }
         String search = query.search() == null ? "" : query.search().strip();
         String ts = tsquery(search);
         String rank = "0";
@@ -478,7 +538,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
 
     @Override
     public Flux<TableSearchResult> searchTables(Tenant tenant, TableSearchQuery query, int limit) {
-        if (query.readableLayerIds() == null || query.readableLayerIds().isEmpty()) {
+        if (query.readable().isEmpty()) {
             return Flux.empty();
         }
         SearchSql sql = candidates(tenant, query);
@@ -521,7 +581,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
 
     @Override
     public Mono<TableSearchFacets> facets(Tenant tenant, TableSearchQuery query) {
-        if (query.readableLayerIds() == null || query.readableLayerIds().isEmpty()) {
+        if (query.readable().isEmpty()) {
             return Mono.just(TableSearchFacets.empty());
         }
         SearchSql sql = candidates(tenant, query);

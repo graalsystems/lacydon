@@ -31,6 +31,7 @@ import reactor.core.publisher.Mono;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The global search, filtered by the read permission of EACH result (ADR 0043, conditions of
@@ -39,8 +40,10 @@ import java.util.Optional;
  * <ol>
  *   <li>The repository returns at most {@value #CANDIDATES} candidates of the tenant, read from the source
  *       tables;</li>
- *   <li>each one is read back under the read permission of its type, with the scopes of the routes that read it
- *       ({@link #readScopes}); a refused result is REMOVED, never masked or returned empty;</li>
+ *   <li>catalog results (layer, database, table) are already filtered by the query, from the caller's
+ *       {@code /catalog/read} (ADR 0131: the filter comes before the limit);</li>
+ *   <li>every other result is read back under the read permission of its type, with the scopes of the routes
+ *       that read it ({@link #readScopes}); a refused result is REMOVED, never masked or returned empty;</li>
  *   <li>at most {@value #MAX_RESULTS} results are returned, in order of relevance.</li>
  * </ol>
  *
@@ -59,6 +62,8 @@ public class SearchManager implements SearchManagerInputPort {
     /** Maximum length of the searched term. */
     static final int MAX_QUERY_LENGTH = 200;
 
+    private static final Set<String> CATALOG_TYPES = Set.of(SearchHit.CATALOG, SearchHit.DATABASE, SearchHit.TABLE);
+
     private final SearchOperationAdapter searchOperationAdapter;
     private final RbacService rbacService;
 
@@ -73,9 +78,12 @@ public class SearchManager implements SearchManagerInputPort {
             return Flux.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("q",
                     "a text of at most " + MAX_QUERY_LENGTH + " characters", query.length() + " characters"));
         }
-        return this.searchOperationAdapter.findByQuery(tenant, query, CANDIDATES)
+        return this.rbacService.grantedResources(tenant, CommonActions.CATALOG, CommonActions.CATALOG_READ)
+                .flatMapMany(catalogRead -> this.searchOperationAdapter.findByQuery(tenant, query, CANDIDATES, catalogRead))
                 // concatMap: the repository's order of relevance is kept
-                .concatMap(hit -> this.rbacService.hasAnyPermissions(tenant, readScopes(hit))
+                .concatMap(hit -> (CATALOG_TYPES.contains(hit.type())
+                        ? Mono.just(true)
+                        : this.rbacService.hasAnyPermissions(tenant, readScopes(hit)))
                         .filter(Boolean::booleanValue)
                         .map(readable -> new Result(hit.type(), hit.summary())))
                 .take(MAX_RESULTS);
@@ -96,8 +104,7 @@ public class SearchManager implements SearchManagerInputPort {
      *   <li>workflow: {@code /workflow/read} on it ({@code WorkflowManager.findWorkflowById});</li>
      *   <li>infrastructure: {@code /infrastructure/read} on it;</li>
      *   <li>endpoint: {@code /endpoint/read} on its project or on it;</li>
-     *   <li>catalog, database, table: {@code /catalog/read} on the catalog (a database or a table has
-     *       no assignment of its own).</li>
+     *   <li>catalog, database, table: {@code /catalog/read} on it or on an ancestor (ADR 0131).</li>
      * </ul>
      */
     static List<Scope> readScopes(SearchHit hit) {
@@ -119,7 +126,14 @@ public class SearchManager implements SearchManagerInputPort {
                 scopes.add(Scope.of(CommonActions.ENDPOINT, hit.id(), CommonActions.ENDPOINT_READ));
             }
             case SearchHit.CATALOG, SearchHit.DATABASE, SearchHit.TABLE -> {
+                // no layer: nobody (a row the catalog cannot place)
                 if (hit.layerId() != null) {
+                    if (SearchHit.TABLE.equals(hit.type())) {
+                        scopes.add(Scope.of(CommonActions.CATALOG, hit.id(), CommonActions.CATALOG_READ));
+                    }
+                    if (hit.databaseId() != null && !SearchHit.CATALOG.equals(hit.type())) {
+                        scopes.add(Scope.of(CommonActions.CATALOG, hit.databaseId(), CommonActions.CATALOG_READ));
+                    }
                     scopes.add(Scope.of(CommonActions.CATALOG, hit.layerId(), CommonActions.CATALOG_READ));
                 }
             }

@@ -148,14 +148,15 @@ public class R2DbcGlossaryRepositoryAdapterImpl implements GlossaryRepositoryAda
     public Flux<GlossaryTermAsset> findAssets(Tenant tenant, String termId) {
         return this.databaseClient.sql("""
                         select 'table' as kind, l.id as layer_id, l.technical_name as layer, d.technical_name as database_name,
-                               t.technical_name as table_name, null as field_name, t.qualified_name
+                               t.technical_name as table_name, null as field_name, t.qualified_name,
+                               d.id as database_id, t.id as table_id
                         from s_meta.table_glossary_term x
                         join s_meta."table" t on t.id = x.table_id
                         join s_meta.database d on d.id = t.database_id
                         join s_meta.layer l on l.id = d.layer_id
                         where x.tenant_id = :tenant_id and t.tenant_id = :tenant_id and x.term_id = :term_id
                         union all
-                        select 'field', l.id, l.technical_name, d.technical_name, t.technical_name, f.technical_name, t.qualified_name
+                        select 'field', l.id, l.technical_name, d.technical_name, t.technical_name, f.technical_name, t.qualified_name, d.id, t.id
                         from s_meta.field_glossary_term x
                         join s_meta.field f on f.id = x.field_id
                         join s_meta."table" t on t.id = f.table_id
@@ -167,7 +168,8 @@ public class R2DbcGlossaryRepositoryAdapterImpl implements GlossaryRepositoryAda
                 .bind("tenant_id", tenant.getId()).bind("term_id", termId)
                 .map((row, meta) -> new GlossaryTermAsset(row.get("kind", String.class), row.get("layer_id", String.class),
                         row.get("layer", String.class), row.get("database_name", String.class), row.get("table_name", String.class),
-                        row.get("field_name", String.class), row.get("qualified_name", String.class)))
+                        row.get("field_name", String.class), row.get("qualified_name", String.class),
+                        row.get("database_id", String.class), row.get("table_id", String.class)))
                 .all();
     }
 }

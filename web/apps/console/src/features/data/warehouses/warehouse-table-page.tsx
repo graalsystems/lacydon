@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PagedPreview } from '../paged-preview';
 import { runQuery, type QueryResult } from './sql-query';
-import { parseTableName, qualifiedName, quoteIdentifier, selectAllSql } from './table-identifier';
+import { parseTableName, qualifiedName, selectAllSql } from './table-identifier';
 import { warehouseQuery } from './warehouse-api';
 
 /** Rows per page of a table preview. */
@@ -41,16 +41,17 @@ export function WarehouseTablePage({
   const [page, setPage] = useState(0);
   const warehouse = useQuery(warehouseQuery(tenantId, warehouseId));
   const engine = warehouse.data?.options?.type;
-  const ref = parseTableName(tableName);
+  // The engine says how many names stand in front of the table: both queries wait for the warehouse, and show
+  // its failure when it has one.
+  const waiting = warehouse.isSuccess ? undefined : warehouse;
+  const ref = parseTableName(tableName, engine);
 
   // The names of "SHOW COLUMNS" are read by the server, which quotes them itself: always double quotes.
-  const describe = `SHOW COLUMNS FROM ${[ref.schema, ref.table]
-    .filter((part): part is string => Boolean(part))
-    .map((part) => quoteIdentifier(part, undefined))
-    .join('.')}`;
+  const describe = `SHOW COLUMNS FROM ${qualifiedName(ref, undefined)}`;
   const columns = useQuery({
-    queryKey: [tenantId, 'datawarehouse', warehouseId, 'table', tableName, 'columns'],
+    queryKey: [tenantId, 'datawarehouse', warehouseId, 'table', tableName, 'columns', engine ?? ''],
     queryFn: () => runQuery(warehouseId, { sql: describe, limit: 1000 }),
+    enabled: warehouse.isSuccess,
     staleTime: 30_000,
   });
   const select = `SELECT * FROM ${qualifiedName(ref, engine)}`;
@@ -140,7 +141,11 @@ export function WarehouseTablePage({
       </div>
       <ResourceListPage<Described>
         title={t('data.warehouses.table.columnsTitle')}
-        state={{ isPending: columns.isPending, error: columns.error, data: asPage(rows) }}
+        state={{
+          isPending: (waiting ?? columns).isPending,
+          error: (waiting ?? columns).error,
+          data: asPage(rows),
+        }}
         columns={columnList}
         rowKey={(column) => column.name}
         pagination={{ mode: 'client', size: 50 }}
@@ -172,8 +177,8 @@ export function WarehouseTablePage({
         page={page}
         size={TABLE_PREVIEW_SIZE}
         truncated={Boolean(data?.truncated)}
-        isPending={preview.isPending || warehouse.isPending}
-        error={preview.error ?? warehouse.error}
+        isPending={(waiting ?? preview).isPending}
+        error={(waiting ?? preview).error}
         onPageChange={setPage}
         empty={{
           title: t('data.warehouses.table.previewEmpty.title'),

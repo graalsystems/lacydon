@@ -104,6 +104,9 @@ public enum StandardErrorCodes {
     // POST /datawarehouses/{id}/queries (ADR 0020 §5, 2026-09-30): read-only, one statement.
     DATAWAREHOUSE_QUERY_INVALID("DATAWAREHOUSE_QUERY_INVALID", "Query refused: %s"),
     DATAWAREHOUSE_QUERY_FORBIDDEN("DATAWAREHOUSE_QUERY_FORBIDDEN", "Query refused: %s"),
+    // ADR 0131: ask for access, not rewrite. 403, and the same words whether the table exists or not. The argument
+    // comes from the caller's own text, or is "a table of this query".
+    DATAWAREHOUSE_TABLE_FORBIDDEN("DATAWAREHOUSE_TABLE_FORBIDDEN", "You cannot read %s, or it does not exist%s"),
     DATAWAREHOUSE_QUERY_TIMEOUT("DATAWAREHOUSE_QUERY_TIMEOUT", "Query exceeded %d seconds"),
     DATAWAREHOUSE_QUERY_FAILED("DATAWAREHOUSE_QUERY_FAILED", "Query failed: %s"),
     DATAWAREHOUSE_UNAVAILABLE("DATAWAREHOUSE_UNAVAILABLE", "Data Warehouse %s is unreachable: %s"),

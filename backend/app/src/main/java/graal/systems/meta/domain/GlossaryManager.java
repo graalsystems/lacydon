@@ -172,7 +172,11 @@ public class GlossaryManager implements GlossaryManagerInputPort {
         return findTermById(tenant, id)
                 .switchIfEmpty(Mono.error(() -> new graal.systems.core.NothingWrittenException(StandardErrorCodes.GLOSSARY_TERM_NOT_FOUND.getError())))
                 .flatMapMany(term -> this.repository.findAssets(tenant, term.getId()))
-                // an asset is only shown if its LAYER can be read: the glossary reveals nothing more than browsing
-                .filterWhen(a -> this.rbacService.hasPermission(tenant, CommonActions.CATALOG, a.layerId(), CommonActions.CATALOG_READ));
+                // an asset is only shown if its TABLE can be read: the glossary reveals nothing more than browsing
+                .collectList()
+                .flatMapMany(assets -> this.rbacService.grantedResources(tenant, CommonActions.CATALOG, CommonActions.CATALOG_READ)
+                        .flatMapIterable(granted -> assets.stream()
+                                .filter(a -> granted.covers(a.tableId(), a.databaseId(), a.layerId()))
+                                .toList()));
     }
 }
