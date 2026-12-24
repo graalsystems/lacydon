@@ -96,10 +96,27 @@ const seedSynchronization = (): MockSynchronization => ({
   truncated: false,
 });
 
-type State = { glossary: MockGlossaryTerm[]; synchronization: MockSynchronization; sequence: number };
+/** A maintenance of a lake table, as the contract serves it. */
+export type MockMaintenance = {
+  id: string;
+  operations: string[];
+  retention_days?: number;
+  merge_below_mb?: number;
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  requested_by: string;
+  requested_at: string;
+};
+
+type State = {
+  glossary: MockGlossaryTerm[];
+  synchronization: MockSynchronization;
+  maintenances: Map<string, MockMaintenance[]>;
+  sequence: number;
+};
 const fresh = (): State => ({
   glossary: seedGlossary(),
   synchronization: seedSynchronization(),
+  maintenances: new Map(),
   sequence: 0,
 });
 let state = fresh();
@@ -111,6 +128,31 @@ export function resetCatalogueDb(): void {
 const TAG = /^[a-z0-9_.:-]{1,64}$/u;
 
 export const catalogueDb = {
+  // --- maintenance of a lake table ----------------------------------------
+  maintenances: (table: string): MockMaintenance[] => state.maintenances.get(table) ?? [],
+  requestMaintenance: (
+    table: string,
+    input: Pick<MockMaintenance, 'operations' | 'retention_days' | 'merge_below_mb'>,
+  ): MockMaintenance | undefined => {
+    const known = state.maintenances.get(table) ?? [];
+    if (known.some((m) => m.state === 'queued' || m.state === 'running')) return undefined;
+    state.sequence += 1;
+    const created: MockMaintenance = {
+      ...input,
+      id: `mnt_${String(state.sequence).padStart(4, '0')}`,
+      state: 'queued',
+      requested_by: 'camille',
+      requested_at: new Date().toISOString(),
+    };
+    state.maintenances.set(table, [created, ...known]);
+    return created;
+  },
+  cancelMaintenance: (table: string, id: string): MockMaintenance | undefined => {
+    const found = (state.maintenances.get(table) ?? []).find((m) => m.id === id);
+    if (found?.state === 'queued') found.state = 'cancelled';
+    return found;
+  },
+
   // --- glossary ------------------------------------------------------------
   terms: (search: string | null, limit: number) => {
     const needle = (search ?? '').toLowerCase();

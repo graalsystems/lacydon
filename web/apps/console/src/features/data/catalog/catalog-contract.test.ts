@@ -6,6 +6,9 @@ import type {
   ContractCatalogField,
   ContractCatalogTable,
   TablePreview,
+  TableMaintenance,
+  TableMaintenanceMeasure,
+  TableMaintenanceRequest,
   TableSearchFacets,
   TableSearchResult,
   TableSnapshot,
@@ -123,6 +126,33 @@ const statistics: Required<TableStatistics> = {
   complete: true,
   computed_at: AT,
 };
+const measure: Required<TableMaintenanceMeasure> = {
+  data_files: 200,
+  average_file_size_bytes: 512,
+  total_size_bytes: 102400,
+  snapshots: 200,
+};
+const maintenance: Required<TableMaintenance> = {
+  id: 'm1',
+  operations: ['optimize'],
+  retention_days: 7,
+  merge_below_mb: 128,
+  state: 'succeeded',
+  requested_by: 'camille',
+  requested_at: AT,
+  started_at: AT,
+  finished_at: AT,
+  duration_ms: 1,
+  waiting_for_engine: false,
+  before: measure,
+  after: measure,
+  error: 'e',
+};
+const maintenanceRequest: Required<TableMaintenanceRequest> = {
+  operations: ['optimize', 'expire_snapshots', 'remove_orphan_files'],
+  retention_days: 7,
+  merge_below_mb: 128,
+};
 const preview: Required<TablePreview> = {
   qualified_name: 'iceberg.t_x.conso',
   limit: 100,
@@ -187,6 +217,9 @@ describe('catalog types ↔ contract schemas', () => {
     ['CatalogSynchronization', sync],
     ['TableSnapshot', snapshot],
     ['TableStatistics', statistics],
+    ['TableMaintenance', maintenance],
+    ['TableMaintenanceRequest', maintenanceRequest],
+    ['TableMaintenanceMeasure', measure],
     ['TablePreview', preview],
     ['TableUsage', usage],
     ['TableSearchFacets', facets],

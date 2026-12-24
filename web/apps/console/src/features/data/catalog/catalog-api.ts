@@ -379,6 +379,50 @@ export const previewTable = (path: TablePath, signal?: AbortSignal) =>
 export const getTableUsage = (path: TablePath, signal?: AbortSignal) =>
   apiFetch<TableUsage>({ url: `${entryUrl(path)}/usage`, method: 'GET', signal });
 
+// --- maintenance of a lake table (ADR 0135) ------------------------------------
+
+export const MAINTENANCE_OPERATIONS = ['optimize', 'expire_snapshots', 'remove_orphan_files'] as const;
+export type MaintenanceOperation = (typeof MAINTENANCE_OPERATIONS)[number];
+/** The engine and the API never keep less. */
+export const MIN_RETENTION_DAYS = 7;
+
+export type TableMaintenanceRequest = {
+  operations: MaintenanceOperation[];
+  retention_days?: number;
+  merge_below_mb?: number;
+};
+export type TableMaintenanceMeasure = {
+  data_files?: number;
+  average_file_size_bytes?: number;
+  total_size_bytes?: number;
+  snapshots?: number;
+};
+export type TableMaintenance = {
+  id?: string;
+  operations?: string[];
+  retention_days?: number;
+  merge_below_mb?: number;
+  state?: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  requested_by?: string;
+  requested_at?: string;
+  started_at?: string;
+  finished_at?: string;
+  duration_ms?: number;
+  waiting_for_engine?: boolean;
+  before?: TableMaintenanceMeasure;
+  after?: TableMaintenanceMeasure;
+  error?: string;
+};
+
+export const listTableMaintenances = (path: TablePath, signal?: AbortSignal) =>
+  apiFetch<TableMaintenance[]>({ url: `${entryUrl(path)}/maintenance`, method: 'GET', signal });
+
+export const requestTableMaintenance = (path: TablePath, data: TableMaintenanceRequest) =>
+  apiFetch<TableMaintenance>({ url: `${entryUrl(path)}/maintenance`, method: 'POST', data });
+
+export const cancelTableMaintenance = (path: TablePath, id: string) =>
+  apiFetch<TableMaintenance>({ url: `${entryUrl(path)}/maintenance/${enc(id)}`, method: 'DELETE' });
+
 // --- synchronization of a layer ------------------------------------------------
 
 /** Only the `iceberg` layer is synchronized (mirror of the tenant's Iceberg namespace). */
@@ -515,6 +559,15 @@ export const tableUsageQuery = (tenant: string, path: TablePath) =>
   queryOptions({
     queryKey: tableKey(tenant, path, 'usage'),
     queryFn: ({ signal }) => getTableUsage(path, signal),
+  });
+
+export const tableMaintenancesQuery = (tenant: string, path: TablePath) =>
+  queryOptions({
+    queryKey: tableKey(tenant, path, 'maintenance'),
+    queryFn: ({ signal }) => listTableMaintenances(path, signal),
+    // One waiting or running is read again every 5 s.
+    refetchInterval: (query) =>
+      query.state.data?.some((m) => m.state === 'queued' || m.state === 'running') ? 5_000 : false,
   });
 
 export const layerSynchronizationQuery = (tenant: string, layer: string) =>

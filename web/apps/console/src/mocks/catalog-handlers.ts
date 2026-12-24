@@ -95,6 +95,44 @@ export function catalogueHandlers() {
       return json(statisticsOf(table), 'tablestatistics');
     }),
 
+    // --- maintenance of a lake table ---------------------------------------------------------
+    http.get(route(`${TABLE}/maintenance`), ({ params }) => {
+      const table = engineTable(params);
+      if (table instanceof Response) return table;
+      return json(catalogueDb.maintenances(table.id), 'tablemaintenance');
+    }),
+
+    http.post(route(`${TABLE}/maintenance`), async ({ params, request }) => {
+      const table = engineTable(params);
+      if (table instanceof Response) return table;
+      const body = (await request.json()) as {
+        operations?: string[];
+        retention_days?: number;
+        merge_below_mb?: number;
+      };
+      if (!body.operations?.length) return error(400, 'BAD_REQUEST', 'Bad request', 'operations is required');
+      if ((body.retention_days ?? 7) < 7)
+        return error(400, 'BAD_REQUEST', 'Bad request', 'retention_days is at least 7');
+      const created = catalogueDb.requestMaintenance(table.id, {
+        operations: body.operations,
+        retention_days: body.retention_days,
+        merge_below_mb: body.merge_below_mb,
+      });
+      if (!created)
+        return error(409, 'TABLE_MAINTENANCE_ACTIVE', 'A maintenance is already queued or running');
+      return json(created, 'tablemaintenance', 202);
+    }),
+
+    http.delete(route(`${TABLE}/maintenance/:maintenance`), ({ params }) => {
+      const table = engineTable(params);
+      if (table instanceof Response) return table;
+      const found = catalogueDb.cancelMaintenance(table.id, String(params['maintenance']));
+      if (!found) return error(404, 'TABLE_MAINTENANCE_NOT_FOUND', 'No such maintenance');
+      if (found.state !== 'cancelled')
+        return error(409, 'TABLE_MAINTENANCE_STARTED', 'This maintenance has already started');
+      return json(found, 'tablemaintenance');
+    }),
+
     http.get(route(`${TABLE}/preview`), ({ params, request }) => {
       const table = engineTable(params);
       if (table instanceof Response) return table;
