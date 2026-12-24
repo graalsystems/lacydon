@@ -105,6 +105,12 @@ which names what is missing). What they give ends no later than what they draw i
 share included (`403 SHARE_BEYOND_OWN_END`, with the latest date). A wildcard over the type, as the
 built-in owners and administrators carry, shares as it always has.
 
+## Who may act as an identity
+
+Naming an identity on a job, stream, workflow, data warehouse or YARN bridge takes `Identity User` on that identity, and
+`Tenant Administrator` on top when the identity holds it. Whoever may then edit a workload that carries an identity acts
+as it: give no service identity the `Tenant Administrator` role.
+
 ## Taking it back
 
 **You revoke an assignment, never a role.** Deleting a role to take a right away from one person

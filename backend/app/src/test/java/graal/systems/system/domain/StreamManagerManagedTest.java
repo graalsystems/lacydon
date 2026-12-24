@@ -91,6 +91,9 @@ class StreamManagerManagedTest {
         Mockito.when(this.rbac.doIfAnyPermissions(any(), ArgumentMatchers.anyList(), ArgumentMatchers.<Mono<Object>>any()))
                 .thenAnswer(inv -> inv.getArgument(2));
         Mockito.when(this.rbac.hasPermission(any(), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class))).thenReturn(Mono.just(true));
+        // no identity of these streams administers the tenant
+        Mockito.when(this.rbac.hasPermission(any(), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class), ArgumentMatchers.anyString(),
+                ArgumentMatchers.anyString())).thenReturn(Mono.just(false));
         Mockito.when(this.rbac.assignForCurrentUser(any(), any(), any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.rbac.forgetResource(any(), any(), any())).thenReturn(Mono.just(1L));
         Mockito.when(this.firewall.findFirewallRules("energie-demo")).thenReturn(Flux.empty());

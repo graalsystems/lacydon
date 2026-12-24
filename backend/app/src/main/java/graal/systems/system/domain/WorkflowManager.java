@@ -137,7 +137,6 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     public Mono<Workflow> createWorkflow(Tenant tenant, Project project, Workflow workflow) {
         // TODO check name of tasks: length, uniqueness, characters...
         // TODO check dependencies
-        // TODO check identity
         // TODO check infrastructure
         // TODO no tasks?
         java.util.Map<String, String> revealed = new java.util.concurrent.ConcurrentHashMap<>();
@@ -151,7 +150,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                         // A WRITE permission on the targeted project (PROJECT_EDIT), in addition to WORKFLOW_CREATE on
                                         // the tenant: a mere reader of the project creates nothing in it. Then the steps.
                                         this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, project.getId(), CommonActions.PROJECT_EDIT,
-                                                        SlaValidation.verify(workflow.getSla(), StandardErrorCodes.WORKFLOW_INVALID).then(checkTasks(tenant, project.getId(), null, workflow.getTasks()))
+                                                        IdentityUse.check(this.rbacService, tenant, workflow.getIdentityId())
+                                                                .then(SlaValidation.verify(workflow.getSla(), StandardErrorCodes.WORKFLOW_INVALID)).then(checkTasks(tenant, project.getId(), null, workflow.getTasks()))
                                                                 .then(ScheduleTarget.check(this.rbacService, tenant, null, workflow.getSchedule(), StandardErrorCodes.WORKFLOW_INVALID)))
                                                 .then(this.quotaManagerInputPort.canUpdateQuota(tenant, Quotas.WORKFLOWS_MAX, 1))
                                                 .flatMap(b -> {

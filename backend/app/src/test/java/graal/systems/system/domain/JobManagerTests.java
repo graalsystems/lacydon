@@ -619,6 +619,10 @@ public class JobManagerTests {
                 .thenReturn(Mono.just(false));
         Mockito.when(this.rbacService.hasPermission(this.tenant, graal.systems.security.rbac.Scope.of("identity", "id-job", "/identity/use")))
                 .thenReturn(Mono.just(true));
+        // id-job does not administer the tenant
+        Mockito.when(this.rbacService.hasPermission(this.tenant,
+                        graal.systems.security.rbac.Scope.of("tenant", this.tenant.getId(), "/tenant/admin"), "client", "id-job"))
+                .thenReturn(Mono.just(false));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> use("id-agent", claire))
                 .isInstanceOf(graal.systems.core.InternalException.class)

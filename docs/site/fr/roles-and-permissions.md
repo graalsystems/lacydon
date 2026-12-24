@@ -108,6 +108,12 @@ ce dont elle le tire, droit de partager compris (`403 SHARE_BEYOND_OWN_END`, ave
 Un joker sur le type, comme en portent les propriétaires et administrateurs intégrés, partage comme
 avant.
 
+## Qui peut agir sous une identité
+
+Désigner une identité sur un job, un flux, un workflow, un entrepôt de données ou un pont YARN demande `Identity User`
+sur cette identité, et en plus `Tenant Administrator` quand l'identité détient ce rôle. Qui peut ensuite modifier une
+charge portant une identité agit sous elle : ne donnez le rôle `Tenant Administrator` à aucune identité de service.
+
 ## Le retirer
 
 **On révoque une affectation, jamais un rôle.** Supprimer un rôle pour retirer un droit à une

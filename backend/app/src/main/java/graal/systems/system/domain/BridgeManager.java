@@ -71,7 +71,7 @@ public class BridgeManager implements BridgeManagerInputPort {
                     "the type of a bridge cannot be changed (" + oldBridge.getType() + ")"));
         }
         return this.rbacService.doIfPermission(tenant, CommonActions.BRIDGE, oldBridge.getId(), CommonActions.BRIDGE_EDIT,
-                checkYarnBridge(tenant, newBridge).then(Mono.defer(() ->
+                checkYarnBridge(tenant, newBridge, identityOf(oldBridge)).then(Mono.defer(() ->
                         this.bridgeRepositoryAdapter.updateBridge(tenant, withoutRenderedConfiguration(newBridge))))
         );
     }
@@ -91,6 +91,10 @@ public class BridgeManager implements BridgeManagerInputPort {
         return bridge;
     }
 
+    private static String identityOf(Bridge bridge) {
+        return graal.systems.system.YarnBridgeMetadata.get(bridge, graal.systems.system.YarnBridgeMetadata.IDENTITY);
+    }
+
     /**
      * ADR 0054: a {@code yarn} bridge runs its clients' applications under the identity it names, in the project
      * it names. Naming it therefore requires what putting this identity on a job requires ({@code /identity/use}
@@ -98,7 +102,7 @@ public class BridgeManager implements BridgeManagerInputPort {
      * on the project — otherwise {@code /bridge/create} would be enough to act under any identity of the tenant.
      * Checked on creation and on each modification of a {@code yarn} bridge.
      */
-    Mono<Void> checkYarnBridge(Tenant tenant, Bridge bridge) {
+    Mono<Void> checkYarnBridge(Tenant tenant, Bridge bridge, String identityBefore) {
         if (bridge == null || !"yarn".equalsIgnoreCase(bridge.getType())) {
             return Mono.empty();
         }
@@ -119,7 +123,9 @@ public class BridgeManager implements BridgeManagerInputPort {
         } catch (IllegalArgumentException e) {
             return Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException(e.getMessage()));
         }
-        return canUseIdentity(tenant, identityId)
+        // Naming the identity takes more than keeping it: whoever may edit the bridge already acts as it.
+        return (identityId.equals(identityBefore) ? IdentityUse.usable(this.rbacService, tenant, identityId)
+                : IdentityUse.attachable(this.rbacService, tenant, identityId))
                 .flatMap(granted -> granted ? Mono.<Void>empty()
                         : Mono.error(() -> StandardErrorCodes.IDENTITY_NOT_USABLE.wrapAsException(identityId)))
                 .then(Mono.defer(() -> this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, projectId,
@@ -148,18 +154,6 @@ public class BridgeManager implements BridgeManagerInputPort {
                 .doOnNext(principal -> log.info("AUDIT YARN bridge: S3 keys of the bucket handed out tenant={} bridge={} principal={}",
                         tenant.getId(), bridge.getId(), principal))
                 .then();
-    }
-
-    private Mono<Boolean> canUseIdentity(Tenant tenant, String identityId) {
-        return ReactiveSecurityContextHolder.getContext()
-                .map(SecurityContext::getAuthentication)
-                .filter(InternalAuthentication.class::isInstance)
-                .cast(InternalAuthentication.class)
-                .flatMap(authentication -> AuthenticationType.CLIENT.equals(authentication.getType())
-                        && identityId.equals(AbstractRbacService.principalIdOf(authentication))
-                        ? Mono.just(true)
-                        : this.rbacService.hasPermission(tenant, Scope.of(CommonActions.IDENTITY, identityId, CommonActions.IDENTITY_USE)))
-                .defaultIfEmpty(false);
     }
 
     @Override
@@ -193,7 +187,7 @@ public class BridgeManager implements BridgeManagerInputPort {
                             graal.systems.system.YarnBridgeMetadata.IDENTITY);
                     Mono<Boolean> mayHoldToken = StringUtils.isBlank(identityId) ? Mono.just(false)
                             : this.rbacService.hasPermission(tenant, CommonActions.BRIDGE, bridge.getId(), CommonActions.BRIDGE_EDIT)
-                            .flatMap(edit -> edit ? canUseIdentity(tenant, identityId) : Mono.just(false));
+                            .flatMap(edit -> edit ? IdentityUse.usable(this.rbacService, tenant, identityId) : Mono.just(false));
                     // The bucket's S3 keys do not live longer than the permissions that had them handed out: to a
                     // USER only — an agent or an application (CLIENT token) stays governed request by
                     // request (ADR 0080) and takes no long-lived keys with it (review of 2026-10-23, item 4).
@@ -214,7 +208,7 @@ public class BridgeManager implements BridgeManagerInputPort {
                         .map(SecurityContext::getAuthentication)
                         .flatMap(a ->
                                 this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.BRIDGE_CREATE,
-                                                checkYarnBridge(tenant, bridge).then(this.quotaManagerInputPort.canUpdateQuota(tenant, Quotas.BRIDGES_MAX, 1)
+                                                checkYarnBridge(tenant, bridge, null).then(this.quotaManagerInputPort.canUpdateQuota(tenant, Quotas.BRIDGES_MAX, 1)
                                                         .flatMap(b -> {
                                                             if (b.getT1()) {
                                                                 Instant now = this.instantFactory.now();

@@ -669,7 +669,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                                 MANAGED.equals(dataWarehouse.getType()), dataWarehouse.getLabels(),
                                                 Mono.zip(
                                                                 // ADR 0083, L0: user labels checked after the permission.
-                                                                UserLabels.verify(dataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID)
+                                                                IdentityUse.check(this.rbacService, tenant, dataWarehouse.getIdentityId())
+                                                                        .then(UserLabels.verify(dataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID))
                                                                         .then(checkDeclaredKind(dataWarehouse))
                                                                         .then(checkPaymentMethodAndCosts(tenant, dataWarehouse)),
                                                                 fetchFirewallRules(tenant, dataWarehouse)
@@ -1491,6 +1492,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         }
         return this.rbacService.doIfPermission(tenant, CommonActions.DATAWAREHOUSE, oldDataWarehouse.getId(), CommonActions.DATAWAREHOUSE_EDIT,
                 DataResourceRights.doIfCanAttach(this.rbacService, tenant, newDataWarehouse.getLabels(), oldDataWarehouse.getLabels(), Mono.just(true))
+                        .then(Objects.equals(oldDataWarehouse.getIdentityId(), newDataWarehouse.getIdentityId())
+                                ? Mono.empty() : IdentityUse.check(this.rbacService, tenant, newDataWarehouse.getIdentityId()))
                         .then(UserLabels.verify(newDataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID))
                         .then(checkDeclaredKind(newDataWarehouse))
                         .then(Mono.defer(() -> updateAdoptedClients(tenant, oldDataWarehouse, newDataWarehouse)))

@@ -67,12 +67,17 @@ class BridgeManagerYarnTest {
         return mono.contextWrite(ReactiveSecurityContextHolder.withAuthentication(user));
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void theIdentityAdministersNothing() {
+        Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Scope.class), eq("client"), eq("id-1"))).thenReturn(Mono.just(false));
+    }
+
     @Test
     @DisplayName("a bridge of another type is not concerned")
     void otherTypes() {
         Bridge b = new Bridge();
         b.setType("kafka");
-        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, b))).verifyComplete();
+        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, b, null))).verifyComplete();
         Mockito.verifyNoInteractions(this.rbac);
     }
 
@@ -80,7 +85,7 @@ class BridgeManagerYarnTest {
     @DisplayName("a yarn bridge without identity, project, infrastructure or bucket is refused")
     void metadataIsRequired() {
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant,
-                        yarn(Map.of("project_id", "p-1", "infrastructure_id", "i-1", "bucket", "b")))))
+                        yarn(Map.of("project_id", "p-1", "infrastructure_id", "i-1", "bucket", "b")), null)))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("identity_id"))
                 .verify();
     }
@@ -90,7 +95,7 @@ class BridgeManagerYarnTest {
     void hdfsMountsAreValidated() {
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant,
                         yarn(Map.of("identity_id", "id-1", "project_id", "p-1", "infrastructure_id", "i-1", "bucket", "b",
-                                "hdfs_mounts", "nn/data=../other-seau")))))
+                                "hdfs_mounts", "nn/data=../other-seau")), null)))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("hdfs_mounts"))
                 .verify();
         Mockito.verifyNoInteractions(this.rbac);
@@ -100,7 +105,7 @@ class BridgeManagerYarnTest {
     @DisplayName("without /identity/use on the identity: IDENTITY_NOT_USABLE, and the project is not even consulted")
     void identityUseIsRequired() {
         Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Scope.class))).thenReturn(Mono.just(false));
-        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete())))
+        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete(), null)))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("id-1"))
                 .verify();
         Mockito.verify(this.rbac, Mockito.never()).doIfPermission(any(), any(String.class), any(String.class), any(String.class),
@@ -114,12 +119,12 @@ class BridgeManagerYarnTest {
         Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Scope.class))).thenReturn(Mono.just(true));
         Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq(CommonActions.PROJECT), eq("p-1"), eq(CommonActions.PROJECT_EDIT),
                 any(Mono.class))).thenReturn(Mono.error(new IllegalStateException("refusal /project/edit")));
-        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete())))
+        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete(), null)))
                 .expectErrorMessage("refusal /project/edit").verify();
 
         Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq(CommonActions.PROJECT), eq("p-1"), eq(CommonActions.PROJECT_EDIT),
                 any(Mono.class))).thenAnswer(inv -> inv.getArgument(4));
-        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete()))).verifyComplete();
+        StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete(), null))).verifyComplete();
     }
 
     @Test
