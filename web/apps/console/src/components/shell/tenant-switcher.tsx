@@ -31,7 +31,7 @@ export function TenantSwitcher({
   tenants: Tenant[];
   current: Tenant;
   onSelect?: (tenant: Tenant) => void;
-  /** More steps follow in the path: on a phone, only the avatar is left. */
+  /** More steps follow in the path: in a tight bar, only the avatar is left. */
   compact?: boolean;
 }) {
   const { t } = useTranslation();
@@ -45,8 +45,20 @@ export function TenantSwitcher({
           aria-label={t('topbar.switchTenant')}
         >
           <TenantAvatar name={current.name} />
-          <span className={cn('font-medium', compact && 'max-md:hidden')}>{current.name}</span>
-          <ChevronsUpDownIcon className={cn('size-3.5 text-muted-foreground', compact && 'max-md:hidden')} />
+          <span
+            className={cn(
+              'font-medium',
+              compact && 'group-data-[fold=2]/path:hidden group-data-[fold=3]/path:hidden',
+            )}
+          >
+            {current.name}
+          </span>
+          <ChevronsUpDownIcon
+            className={cn(
+              'size-3.5 text-muted-foreground',
+              compact && 'group-data-[fold=2]/path:hidden group-data-[fold=3]/path:hidden',
+            )}
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">

@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { titleWhenCut } from './title-when-cut';
 import type { ProjectChoice } from './types';
 
 /**
@@ -31,7 +30,7 @@ export function ProjectSwitcher({
   current: ProjectChoice;
   onSelect: (project: ProjectChoice) => void;
   onShowAll: () => void;
-  /** More steps follow in the path: on a phone, the chip stands for the project's name. */
+  /** More steps follow in the path: in a tight bar, the chip stands for the project's name. */
   compact?: boolean;
 }) {
   const { t } = useTranslation();
@@ -42,8 +41,9 @@ export function ProjectSwitcher({
           variant="ghost"
           size="sm"
           className={cn(
-            'gap-1.5 px-1.5 text-foreground',
-            !compact && 'max-md:max-w-full max-md:min-w-0 max-md:shrink',
+            'min-w-6 gap-1.5 px-1.5 text-foreground',
+            !compact &&
+              'group-data-[fold=3]/path:max-w-full group-data-[fold=3]/path:min-w-0 group-data-[fold=3]/path:shrink',
           )}
           aria-label={t('topbar.switchProject')}
           data-testid="project-switcher"
@@ -56,13 +56,17 @@ export function ProjectSwitcher({
             data-testid="project-switcher-dot"
           />
           <span
-            className={cn('font-semibold', compact ? 'max-md:hidden' : 'max-md:truncate')}
+            className={cn(
+              'font-semibold',
+              compact ? 'group-data-[fold=3]/path:hidden' : 'group-data-[fold=3]/path:truncate',
+            )}
             data-slot="crumb-name"
-            onPointerEnter={titleWhenCut}
           >
             {current.name}
           </span>
-          <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
+          <ChevronsUpDownIcon
+            className={cn('size-3.5 text-muted-foreground', compact && 'group-data-squeeze/path:hidden')}
+          />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
