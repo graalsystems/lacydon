@@ -91,8 +91,9 @@ class EdgeAmqpConfigurationTest {
             Mockito.when(socket.getSSLParameters()).thenReturn(new SSLParameters());
             factory.getRabbitConnectionFactory().getSocketConfigurator().configure(socket);
             ArgumentCaptor<SSLParameters> parameters = ArgumentCaptor.forClass(SSLParameters.class);
-            Mockito.verify(socket).setSSLParameters(parameters.capture());
-            assertThat(parameters.getValue().getEndpointIdentificationAlgorithm()).isEqualTo("HTTPS");
+            // amqp-client 5.37 verifies the hostname by itself in useSslProtocol: the parameters are then set twice.
+            Mockito.verify(socket, Mockito.atLeastOnce()).setSSLParameters(parameters.capture());
+            assertThat(parameters.getAllValues()).extracting(SSLParameters::getEndpointIdentificationAlgorithm).containsOnly("HTTPS");
         } finally {
             factory.destroy();
         }

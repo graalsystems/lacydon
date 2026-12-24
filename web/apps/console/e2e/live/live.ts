@@ -94,9 +94,24 @@ export async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' });
 }
 
+/**
+ * ADR 0128: a tenant whose identity provider has `auto_redirect` never shows the realm form, so an account with a
+ * password cannot sign in. An EMPTY `kc_idp_hint` renders the form; the console does not send one, we add it.
+ */
+async function askForRealmForm(page: Page): Promise<void> {
+  await page.route(`${KC}/realms/*/protocol/openid-connect/auth?*`, async (route) => {
+    const url = new URL(route.request().url());
+    if (!route.request().isNavigationRequest() || url.searchParams.has('kc_idp_hint'))
+      return route.fallback();
+    url.searchParams.set('kc_idp_hint', '');
+    return route.fulfill({ status: 302, headers: { location: url.href } });
+  });
+}
+
 /** REAL sign-in: /login → public lookup → Keycloak (form) → /callback → target. */
 export async function signInLive(page: Page, target: string): Promise<void> {
   await serveLiveEnv(page);
+  await askForRealmForm(page);
   await page.goto(`${ORIGIN}/login?returnTo=${encodeURIComponent(target)}`);
   await page.getByLabel('Organisation').fill(TENANT);
   await page.getByRole('button', { name: 'Continuer' }).click();

@@ -19,7 +19,9 @@ challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
 redirect = os.environ["KC_REDIRECT"]
 url = base + "/auth?" + urllib.parse.urlencode({"client_id": os.environ["KC_CLIENT"], "response_type": "code", "scope": "openid",
                                                 "redirect_uri": redirect, "state": secrets.token_hex(8),
-                                                "code_challenge": challenge, "code_challenge_method": "S256"})
+                                                "code_challenge": challenge, "code_challenge_method": "S256",
+                                                # ADR 0128: empty hint = the realm form, even when an IdP redirects automatically
+                                                "kc_idp_hint": ""})
 
 
 def call(req):
