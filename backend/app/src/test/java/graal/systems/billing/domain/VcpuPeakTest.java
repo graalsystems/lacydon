@@ -60,6 +60,10 @@ class VcpuPeakTest {
         VcpuPeak.Result unknown = VcpuPeak.compute(List.of(line("a", "retire", "2026-10-10T12:00:00Z", 60, 1)), SIZES, FROM, TO);
         assertThat(unknown.vcpus()).isNull();
         assertThat(unknown.unsizedInstanceTypes()).containsExactly("retire");
+        // A type of unknown size only matters where it was used: outside the window, nothing was allocated.
+        VcpuPeak.Result elsewhere = VcpuPeak.compute(List.of(line("a", "retire", "2026-11-10T12:00:00Z", 60, 1)), SIZES, FROM, TO);
+        assertThat(elsewhere.vcpus()).isEqualTo(0d);
+        assertThat(elsewhere.unsizedInstanceTypes()).isEmpty();
         // A load started before the window counts from the window's start.
         VcpuPeak.Result straddling = VcpuPeak.compute(List.of(line("a", "m.large", "2026-10-01T01:00:00Z", 120, 2)), SIZES, FROM, TO);
         assertThat(straddling.vcpus()).isEqualTo(8d);

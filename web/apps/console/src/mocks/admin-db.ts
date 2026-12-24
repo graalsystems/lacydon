@@ -342,6 +342,8 @@ function utilizationOf(project: string, cpu: number, memory: number) {
   };
 }
 
+const SUBSCRIPTION_PEAK_AT = new Date(NOW.getTime() - 9 * DAY + 14 * 3_600_000).toISOString();
+
 /**
  * `GET /subscription-usage` (ADR 0089, workstream 5): 64 vCPU subscribed, quota of 48 vCPU, allocated peak of
  * 36 vCPU, 6 running. The e2e tests simulate an unreadable quota with
@@ -359,9 +361,35 @@ export function subscriptionUsage(from: string, to: string, variant: string | nu
     run_namespace: 'graal-run',
     vcpu_in_use: forbidden ? null : 6,
     vcpu_peak_allocated: 36,
-    vcpu_peak_at: new Date(NOW.getTime() - 9 * DAY + 14 * 3_600_000).toISOString(),
+    vcpu_peak_at: SUBSCRIPTION_PEAK_AT,
     unsized_instance_types: ['Standard_GPU_N16_v2'],
+    months: subscriptionMonths(from, to),
   };
+}
+
+/** The months of the period, the current one last and open: it holds the peak of the period. */
+function subscriptionMonths(from: string, to: string) {
+  const start = new Date(from);
+  const end = new Date(Math.min(new Date(to).getTime(), NOW.getTime()));
+  const months = [];
+  for (
+    let day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    day < end;
+    day = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1))
+  ) {
+    const age = (end.getUTCFullYear() - day.getUTCFullYear()) * 12 + end.getUTCMonth() - day.getUTCMonth();
+    months.push({
+      month: day.toISOString().slice(0, 7),
+      complete: age > 0 && day >= start,
+      vcpu_peak_allocated: age === 0 ? 36 : 20 + ((age * 7) % 16),
+      vcpu_peak_at:
+        age === 0
+          ? SUBSCRIPTION_PEAK_AT
+          : new Date(Math.max(day.getTime(), start.getTime()) + 14 * 3_600_000).toISOString(),
+      unsized_instance_types: age === 1 ? ['Standard_GPU_N16_v2'] : [],
+    });
+  }
+  return months;
 }
 
 // --- tickets -----------------------------------------------------------------------

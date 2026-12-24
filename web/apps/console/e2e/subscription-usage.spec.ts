@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -101,6 +101,30 @@ test.describe('“Subscription” page (workstream 5)', () => {
     await expect(page.getByTestId('subscription-peak-meter')).toBeVisible();
     await expect(page.getByTestId('subscription-unsized')).toContainText('Standard_GPU_N16_v2');
     await shoot(page, 'adr0089-subscription');
+    clean(watch);
+  });
+
+  test('monthly statement: one line per month, the open one marked, and its CSV file', async ({ page }) => {
+    const watch = watchConsole(page);
+    await signIn(page, SUBSCRIPTION);
+    const statement = page.getByTestId('subscription-statement');
+    const rows = statement.getByTestId(/^subscription-month-/u);
+    await expect(rows.first()).toContainText('36 vCPU');
+    await expect(rows.first()).toContainText('partiel');
+    await expect(rows.nth(1)).not.toContainText('partiel');
+    await expect(rows.nth(1)).toContainText('Standard_GPU_N16_v2');
+    const lines = await rows.count();
+    const downloading = page.waitForEvent('download');
+    await page.getByTestId('subscription-statement-download').click();
+    const file = await downloading;
+    expect(file.suggestedFilename()).toMatch(/^graal-usage-energie-demo-\d{4}-\d{2}-\d{4}-\d{2}\.csv$/u);
+    const csv = readFileSync(await file.path(), 'utf8')
+      .trimEnd()
+      .split('\r\n');
+    expect(csv).toHaveLength(lines + 1);
+    expect(csv.at(-1)).toContain(',false,36,');
+    await statement.scrollIntoViewIfNeeded();
+    await shoot(page, 'adr0089-subscription-statement');
     clean(watch);
   });
 

@@ -141,7 +141,7 @@ export const adminEn: DeepStrings<typeof adminFr> = {
     subscribed: {
       label: 'Subscribed vCPUs',
       unknown: 'Not set: GRAAL_BILLING_SUBSCRIPTION_VCPU (chart value billing.subscription.vcpu).',
-      hint: 'The annual per-vCPU subscription, invoiced by the publisher outside the platform.',
+      hint: 'The annual license, at a flat price per vCPU size, invoiced by the publisher outside the platform.',
     },
     quota: {
       label: 'Run namespace quota',
@@ -162,6 +162,18 @@ export const adminEn: DeepStrings<typeof adminFr> = {
       meter: 'Peak against the subscribed vCPUs',
       inUse: 'Allocated right now: {{value}} vCPU (per the quota).',
       overSubscribed: 'The peak exceeds the subscribed vCPUs.',
+    },
+    statement: {
+      title: 'Monthly statement',
+      description:
+        'The peak of allocated vCPUs of each month (UTC). The last month can still rise while a run started in it is not over.',
+      download: 'Download (CSV)',
+      month: 'Month',
+      peak: 'Peak allocated',
+      at: 'Reached on',
+      partial: 'partial',
+      over: 'above the vCPUs subscribed today',
+      unsized: 'Types not counted: {{types}}',
     },
     unsized_one: 'Instance type missing from the catalogue, not counted in the peak: {{types}}.',
     unsized_other: 'Instance types missing from the catalogue, not counted in the peak: {{types}}.',

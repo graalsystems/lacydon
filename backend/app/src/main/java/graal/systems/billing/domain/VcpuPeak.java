@@ -67,18 +67,18 @@ final class VcpuPeak {
             if (line.created() == null || line.quantity() <= 0) {
                 continue;
             }
-            InstanceSize size = line.instanceType() == null ? null : sizes.get(line.instanceType());
-            if (size == null) {
-                if (line.instanceType() != null) {
-                    unsized.add(line.instanceType());
-                }
-                continue;
-            }
             Instant end = line.created();
             Instant start = end.minus(Duration.ofSeconds(Math.round(line.minutes() * 60d)));
             Instant clippedStart = start.isBefore(from) ? from : start;
             Instant clippedEnd = end.isAfter(to) ? to : end;
             if (!clippedEnd.isAfter(clippedStart)) {
+                continue;
+            }
+            InstanceSize size = line.instanceType() == null ? null : sizes.get(line.instanceType());
+            if (size == null) {
+                if (line.instanceType() != null) {
+                    unsized.add(line.instanceType());
+                }
                 continue;
             }
             double vcpus = size.vcpus() * Math.max(1, line.instances());

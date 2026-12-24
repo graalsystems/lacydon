@@ -90,7 +90,10 @@ administrator. It shows:
 
 - the **subscribed vCPU** (the chart value `billing.subscription.vcpu`);
 - the **CPU quota** of the execution space, read from the `ResourceQuota` of its namespace;
-- the **peak of vCPU actually allocated** over the period, computed from instance usage.
+- the **peak of vCPU actually allocated** over the period, computed from instance usage;
+- the **monthly statement**: the peak of each month (UTC), to download as a CSV file. A run counts in every
+  month it crossed, and its usage is written when it ends: the last month can still rise while a run started
+  in it is not over.
 
 The vCPU counted by the license is that quota: you set it yourself, it is capped and
 verifiable. Users are unlimited.

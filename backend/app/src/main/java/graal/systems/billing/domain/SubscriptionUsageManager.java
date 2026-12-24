@@ -8,6 +8,8 @@ package graal.systems.billing.domain;
  */
 
 import graal.systems.billing.BillingMode;
+import graal.systems.billing.InstanceSize;
+import graal.systems.billing.InstanceUsageLine;
 import graal.systems.billing.RunQuota;
 import graal.systems.billing.StandardErrorCodes;
 import graal.systems.billing.SubscriptionUsage;
@@ -28,6 +30,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The "Subscription" page (ADR 0089, decision 4, workstream 5): in {@code self-hosted}, the customer pays the
@@ -46,7 +53,8 @@ import java.time.Instant;
  *       the reason, never an error; graal adds no Role (rule 4 of {@code CLAUDE.md});</li>
  *   <li>if the period contains the present instant, the peak also takes into account what the quota counts as
  *   allocated
- *       now ({@code status.used}): running workloads do not have a usage line yet.</li>
+ *       now ({@code status.used}): running workloads do not have a usage line yet;</li>
+ *   <li>the same peak is returned for each UTC calendar month of the period, for the monthly statement.</li>
  * </ul>
  */
 @Slf4j
@@ -60,6 +68,8 @@ public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPo
 
     /** A period that ends within this margin of now contains the present instant. */
     static final Duration NOW_SLACK = Duration.ofMinutes(5);
+    /** The most months returned: three years. */
+    static final int MAX_MONTHS = 36;
 
     private final BillingMode mode;
     private final RbacService rbacService;
@@ -117,25 +127,82 @@ public class SubscriptionUsageManager implements SubscriptionUsageManagerInputPo
                     return Mono.just(RunQuota.unavailable());
                 })
                 .defaultIfEmpty(RunQuota.unavailable());
-        Mono<VcpuPeak.Result> peak = this.usageRepositoryAdapter.findInstanceUsageLines(null, from, null).collectList()
-                .flatMap(lines -> lines.isEmpty() ? Mono.just(new VcpuPeak.Result(0d, null, java.util.List.of()))
-                        : this.resourceMeasureAdapter.instanceSizes(tenant)
-                        .map(sizes -> VcpuPeak.compute(lines, sizes, from, to)));
         Instant now = this.instantFactory.now();
-        return Mono.zip(quota, peak).map(zip -> {
+        Mono<Peaks> peaks = this.usageRepositoryAdapter.findInstanceUsageLines(null, from, null).collectList()
+                .flatMap(lines -> lines.isEmpty() ? Mono.just(Peaks.of(lines, Map.of(), from, to, now))
+                        : this.resourceMeasureAdapter.instanceSizes(tenant)
+                        .map(sizes -> Peaks.of(lines, sizes, from, to, now)));
+        return Mono.zip(quota, peaks).map(zip -> {
             RunQuota q = zip.getT1();
-            VcpuPeak.Result p = zip.getT2();
-            Double peakVcpus = p.vcpus();
-            Instant peakAt = p.at();
-            boolean includesNow = !to.isBefore(now.minus(NOW_SLACK));
-            if (includesNow && q.usedVcpu() != null && (peakVcpus == null || q.usedVcpu() > peakVcpus)) {
-                peakVcpus = q.usedVcpu();
-                peakAt = now;
-            }
+            Peaks p = zip.getT2();
+            VcpuPeak.Result period = to.isBefore(now.minus(NOW_SLACK)) ? p.period() : withRunning(p.period(), q, now);
             return new SubscriptionUsage(this.mode.value(), new SubscriptionUsage.Period(from, to), this.subscribed,
-                    vcpu(q.hardVcpu()), q.status(), q.key(), q.namespace(), vcpu(q.usedVcpu()), vcpu(peakVcpus), peakAt,
-                    p.unsizedInstanceTypes());
+                    vcpu(q.hardVcpu()), q.status(), q.key(), q.namespace(), vcpu(q.usedVcpu()), vcpu(period.vcpus()),
+                    period.at(), period.unsizedInstanceTypes(),
+                    p.months().stream().map(month -> month(month, from, to, now, q)).toList());
         });
+    }
+
+    /** The peak of the whole period and of each of its months, from the same usage lines. */
+    private record Peaks(VcpuPeak.Result period, List<MonthPeak> months) {
+
+        static Peaks of(List<InstanceUsageLine> lines, Map<String, InstanceSize> sizes, Instant from, Instant to, Instant now) {
+            return new Peaks(VcpuPeak.compute(lines, sizes, from, to), monthsOf(from, to, now).stream()
+                    .map(month -> new MonthPeak(month, VcpuPeak.compute(lines, sizes,
+                            latest(from, startOf(month)), earliest(to, startOf(month.plusMonths(1))))))
+                    .toList());
+        }
+    }
+
+    private record MonthPeak(YearMonth month, VcpuPeak.Result peak) {
+    }
+
+    /**
+     * The UTC calendar months that {@code [from, to)} touches, the oldest first, none after the current one: the
+     * last {@value #MAX_MONTHS} at most.
+     */
+    static List<YearMonth> monthsOf(Instant from, Instant to, Instant now) {
+        Instant end = earliest(to, now);
+        if (!end.isAfter(from)) {
+            return List.of();
+        }
+        YearMonth last = YearMonth.from(end.minusNanos(1).atZone(ZoneOffset.UTC));
+        YearMonth first = YearMonth.from(from.atZone(ZoneOffset.UTC));
+        YearMonth oldest = last.minusMonths(MAX_MONTHS - 1L);
+        List<YearMonth> months = new ArrayList<>();
+        for (YearMonth month = first.isBefore(oldest) ? oldest : first; !month.isAfter(last); month = month.plusMonths(1)) {
+            months.add(month);
+        }
+        return months;
+    }
+
+    private static SubscriptionUsage.Month month(MonthPeak m, Instant from, Instant to, Instant now, RunQuota quota) {
+        Instant start = startOf(m.month());
+        Instant end = startOf(m.month().plusMonths(1));
+        boolean complete = !from.isAfter(start) && !to.isBefore(end) && !now.isBefore(end);
+        boolean current = end.isAfter(now) && !to.isBefore(now.minus(NOW_SLACK));
+        VcpuPeak.Result peak = current ? withRunning(m.peak(), quota, now) : m.peak();
+        return new SubscriptionUsage.Month(m.month().toString(), complete, vcpu(peak.vcpus()), peak.at(),
+                peak.unsizedInstanceTypes());
+    }
+
+    /** What the quota counts as allocated now, when it is above the peak: running workloads have no usage line yet. */
+    private static VcpuPeak.Result withRunning(VcpuPeak.Result peak, RunQuota quota, Instant now) {
+        Double used = quota.usedVcpu();
+        return used != null && (peak.vcpus() == null || used > peak.vcpus())
+                ? new VcpuPeak.Result(used, now, peak.unsizedInstanceTypes()) : peak;
+    }
+
+    private static Instant startOf(YearMonth month) {
+        return month.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+    }
+
+    private static Instant latest(Instant a, Instant b) {
+        return a.isAfter(b) ? a : b;
+    }
+
+    private static Instant earliest(Instant a, Instant b) {
+        return a.isBefore(b) ? a : b;
     }
 
     static BigDecimal vcpu(Double value) {

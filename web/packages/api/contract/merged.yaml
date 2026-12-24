@@ -49233,6 +49233,41 @@ components:
           description: Instance types of usage in the window that are not in the catalogue (not counted, never estimated)
           items:
             type: string
+        months:
+          type: array
+          description: >-
+            The peak of each UTC calendar month of the window, the oldest first, 36 at most: the monthly
+            statement. A run is counted in every month it crossed, and its usage is written when it ends:
+            the figures of a month can still rise while a run started in it is not over.
+          items:
+            type: object
+            required:
+              - month
+              - complete
+            properties:
+              month:
+                type: string
+                description: The month, yyyy-MM
+              complete:
+                type: boolean
+                description: >-
+                  The month is over and entirely in the window; when false, the figures only cover a part
+                  of it
+              vcpu_peak_allocated:
+                type: number
+                format: double
+                nullable: true
+                description: The peak of vCPUs allocated in the month, 0 and null as for the window
+              vcpu_peak_at:
+                type: string
+                format: date-time
+                nullable: true
+                description: When the peak was reached
+              unsized_instance_types:
+                type: array
+                description: Instance types of the month's usage that are not in the catalogue (not counted)
+                items:
+                  type: string
     CostStats:
       type: object
       properties:

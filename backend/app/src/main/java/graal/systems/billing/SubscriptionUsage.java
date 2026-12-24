@@ -38,6 +38,7 @@ import java.util.List;
  *                             usage of unknown size)
  * @param vcpuPeakAt           the instant of the peak
  * @param unsizedInstanceTypes the instance types of the period's usage missing from the catalog (not counted)
+ * @param months               the peak of each UTC calendar month of the period, the oldest first
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record SubscriptionUsage(
@@ -51,9 +52,29 @@ public record SubscriptionUsage(
         @JsonProperty("vcpu_in_use") BigDecimal vcpuInUse,
         @JsonProperty("vcpu_peak_allocated") BigDecimal vcpuPeakAllocated,
         @JsonProperty("vcpu_peak_at") Instant vcpuPeakAt,
-        @JsonProperty("unsized_instance_types") List<String> unsizedInstanceTypes) {
+        @JsonProperty("unsized_instance_types") List<String> unsizedInstanceTypes,
+        List<Month> months) {
 
     /** The window {@code [from, to]}. */
     public record Period(Instant from, Instant to) {
+    }
+
+    /**
+     * One UTC calendar month of the period, for the monthly statement.
+     *
+     * @param month                {@code yyyy-MM}
+     * @param complete             the month is over and entirely in the period; otherwise the figures only cover a
+     *                             part of it
+     * @param vcpuPeakAllocated    as in the period: 0 = nothing allocated, {@code null} = only usage of unknown size
+     * @param vcpuPeakAt           the instant of the peak
+     * @param unsizedInstanceTypes the instance types of the month's usage missing from the catalog (not counted)
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Month(
+            String month,
+            boolean complete,
+            @JsonProperty("vcpu_peak_allocated") BigDecimal vcpuPeakAllocated,
+            @JsonProperty("vcpu_peak_at") Instant vcpuPeakAt,
+            @JsonProperty("unsized_instance_types") List<String> unsizedInstanceTypes) {
     }
 }

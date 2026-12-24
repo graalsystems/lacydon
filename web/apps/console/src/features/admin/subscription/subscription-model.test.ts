@@ -5,6 +5,7 @@ import {
   billingMode,
   MOCK_BILLING_MODE_KEY,
   showsSubscription,
+  statementCsv,
   subscriptionView,
 } from './subscription-model';
 
@@ -33,6 +34,34 @@ describe('per-vCPU subscription (ADR 0089): calculations', () => {
     expect(unknown.subscribed).toBeNull();
     expect(unknown.quotaStatus).toBe('ok');
     expect(unknown.peakOverSubscribed).toBe(false);
+  });
+
+  it('monthly statement: the latest month first on screen, the oldest first in the file, unknowns left empty', () => {
+    const view = subscriptionView({
+      mode: 'self-hosted',
+      vcpu_subscribed: 32,
+      months: [
+        { month: '2026-10', complete: true, vcpu_peak_allocated: 40.5, vcpu_peak_at: '2026-10-10T12:00:00Z' },
+        {
+          month: '2026-11',
+          complete: true,
+          vcpu_peak_allocated: null,
+          unsized_instance_types: ['=x', 'a,b'],
+        },
+        { month: '2026-12', complete: false, vcpu_peak_allocated: 0 },
+      ],
+    });
+    expect(view.months.map((month) => month.month)).toEqual(['2026-12', '2026-11', '2026-10']);
+    expect(view.months.map((month) => month.overSubscribed)).toEqual([false, false, true]);
+    expect(statementCsv(view).split('\r\n')).toEqual([
+      'month,complete,vcpu_peak_allocated,vcpu_peak_at,vcpu_subscribed_now,unsized_instance_types',
+      '2026-10,true,40.5,2026-10-10T12:00:00Z,32,',
+      `2026-11,true,,,32,"'=x a,b"`,
+      '2026-12,false,0,,32,',
+      '',
+    ]);
+    // An older graal-api does not send the months.
+    expect(subscriptionView({ mode: 'self-hosted' }).months).toEqual([]);
   });
 
   it('the entry exists only for the platform administrator of a self-hosted installation', () => {
