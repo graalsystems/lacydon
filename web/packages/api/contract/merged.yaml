@@ -28,6 +28,8 @@ tags:
     description: The interactive documentation of this API, served by graal-api with no external resource
   - name: scim
     description: SCIM 2.0 provisioning of the users and groups of a tenant by its directory (Microsoft Entra first), ADR 0121
+  - name: module
+    description: The add-on modules installed next to the platform, ADR 0130
 paths:
   /tenants:
     get:
@@ -24832,6 +24834,53 @@ paths:
           description: Method Not Allowed
         '500':
           description: Internal Server Error
+  /modules:
+    get:
+      tags:
+        - module
+      summary: List the add-on modules installed next to the platform
+      description: >-
+        ADR 0130 (2026-12-24): the jars placed on the classpath of graal-api, with the features each one brings. Empty on a platform without modules, which is the normal case. Any signed-in caller: nothing here belongs to a tenant. The routes of a module live under /modules/{id}/ and are described by the module, not by this contract.
+      operationId: findPlatformModules
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.modules+json:
+              schema:
+                $ref: '#/components/schemas/PlatformModules'
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
   /secrets-rotation:
     get:
       tags:
@@ -48249,6 +48298,42 @@ components:
           type: object
           additionalProperties:
             type: object
+    PlatformModules:
+      type: object
+      description: The add-on modules installed next to the platform (ADR 0130)
+      required:
+        - extension_api
+        - modules
+      properties:
+        extension_api:
+          type: integer
+          format: int32
+          description: The version of the extension points this platform offers to modules
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlatformModule'
+    PlatformModule:
+      type: object
+      description: An add-on module (ADR 0130)
+      required:
+        - id
+        - name
+        - version
+        - features
+      properties:
+        id:
+          type: string
+          description: Stable identifier, also the prefix of the routes of the module (/modules/{id}/)
+        name:
+          type: string
+        version:
+          type: string
+        features:
+          type: array
+          description: The features the module brings, as stable words
+          items:
+            type: string
     SecretsRotation:
       type: object
       description: The state of the rotation of the root key of the tenant secrets (ADR 0039)

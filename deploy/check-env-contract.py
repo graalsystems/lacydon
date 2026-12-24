@@ -118,6 +118,9 @@ READ_WITHOUT_EMISSION_EXPECTED = {
     "GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED":
         "Liquibase skip when the database has already run these changelogs (ADR 0103): true by default in "
         "application.yml; only set to false for the duration of one startup, by hand (backend/ENV.md §2.2).",
+    "GRAAL_MODULES_REMOVED":
+        "Add-on modules removed on purpose (ADR 0130): emitted only when api.modules.removed is not empty, for the "
+        "rollout that follows the removal; otherwise the empty application.yml value.",
     "GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS":
         "Declared identity providers (ADR 0129): emitted only when api.declaredIdentityProviders is not "
         "empty; otherwise the empty application.yml value (nothing is done).",

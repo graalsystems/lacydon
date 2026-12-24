@@ -180,6 +180,7 @@ to prevent.
 | `GRAAL_LIQUIBASE_ENABLED` | `true` | Runs the 9 changelogs at startup (`graal.systems.app.liquibase`). `spring.liquibase.enabled` stays `false` **on purpose**: Boot can only build ONE `SpringLiquibase`, and graal has nine |
 | `GRAAL_LIQUIBASE_CONTEXTS` | `graal` | Seed context. The legacy contexts cannot be used (`backend/SECURITY.md` §4) |
 | `GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED` | `true` | Liquibase is not launched if the database has already run exactly these changelogs to completion (SHA-256 fingerprint in `s_system.migration_fingerprint`, written after success; saves 3 to 5 s per startup). `false` for one startup to replay everything after editing the database by hand ([ADR 0103](../docs/adr/0103-fast-startup-jdk-aot-cache-before-graalvm-native.md)) |
+| `GRAAL_MODULES_REMOVED` | empty | Add-on modules removed on purpose ([ADR 0130](../docs/adr/0130-add-on-modules-next-to-the-platform.md)), comma-separated identifiers, for ONE startup. The database remembers the modules it has run with (`s_system.platform_module`): when one that restricts access to data is missing from the image, `graal-api` refuses to start rather than lift the restriction silently |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `GRAAL_SEED_USER_PASSWORD`, `LOKI_PASSWORD` | *(empty)* | **Changelog parameters**, not application variables: they are the `${…}` cited by the legacy changelogs. Without the `GRAAL_` prefix **on purpose** — the name has to be the one written in the changelog. The `graal` context needs none of them |
 
 ### 2.3 Keycloak
