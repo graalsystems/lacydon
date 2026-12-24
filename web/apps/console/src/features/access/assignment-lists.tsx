@@ -130,6 +130,7 @@ export function ResourceAccess({
   secondaryActions,
   empty,
   searchPlaceholder,
+  shareOn,
   testId = 'resource-access',
 }: {
   tenantId: string;
@@ -140,6 +141,11 @@ export function ResourceAccess({
   secondaryActions?: ReactNode;
   empty: { title: string; description?: string };
   searchPlaceholder?: string;
+  /**
+   * For a resource inside another one: where the caller holds `/<type>/grant`. `null` = read-only list,
+   * without any action. Absent = each row is guarded on its own resource.
+   */
+  shareOn?: { type: string; id: string } | null;
   testId?: string;
 }) {
   const { t } = useTranslation();
@@ -169,9 +175,18 @@ export function ResourceAccess({
       state={{ isPending: assignments.isPending, error: assignments.error, data: asPage(assignments.data) }}
       columns={columns}
       rowKey={(row) => row.assignment?.id ?? ''}
-      rowActions={(row) => (
-        <RevokeButton tenantId={tenantId} row={row} testId={`revoke-${row.assignment?.id ?? ''}`} />
-      )}
+      {...(shareOn === null
+        ? {}
+        : {
+            rowActions: (row: ContractAssignmentRow) => (
+              <RevokeButton
+                tenantId={tenantId}
+                row={row}
+                testId={`revoke-${row.assignment?.id ?? ''}`}
+                {...(shareOn ? { permissionOn: shareOn } : {})}
+              />
+            ),
+          })}
       search={{
         ...(searchPlaceholder ? { placeholder: searchPlaceholder } : {}),
         text: (row) => `${principalName(row, '')} ${row.principal?.email ?? ''} ${row.role?.name ?? ''}`,
