@@ -84,7 +84,7 @@ class WritesRequireAPermissionTest extends FullContextTest {
         assertThat(RealResources.purge()).as("sweep rows not removed").isEmpty();
     }
 
-    record Operation(String method, String path, String contentType, String accept, boolean hasBody) {
+    record Operation(String method, String path, String contentType, String accept, boolean hasBody, String query) {
         String key() {
             return this.method + " " + this.path;
         }
@@ -106,6 +106,8 @@ class WritesRequireAPermissionTest extends FullContextTest {
                 contentType = String.valueOf(content.keySet().iterator().next());
             }
             String accept = "*/*";
+            // a DELETE names what it deletes in its query string
+            String query = "delete".equals(method) ? requiredQuery(merged, (Map<String, Object>) item, op) : "";
             if (op.get("responses") instanceof Map<?, ?> responses) {
                 for (Map.Entry<?, ?> e : responses.entrySet()) {
                     String code = String.valueOf(e.getKey());
@@ -115,9 +117,53 @@ class WritesRequireAPermissionTest extends FullContextTest {
                     }
                 }
             }
-            ops.add(new Operation(method.toUpperCase(), path, contentType, accept, contentType != null));
+            ops.add(new Operation(method.toUpperCase(), path, contentType, accept, contentType != null, query));
         }));
         return ops;
+    }
+
+    /**
+     * The REQUIRED query parameters of an operation, as {@code name=value&…}, the value taken from the schema so that
+     * it parses. Routes are matched on them
+     * ({@code DELETE /data?path=…}): without them the request fell into the contract fallback, whose 501 reads like a
+     * feature switched off, and the route was never called (the data lake had no permission check).
+     */
+    static String requiredQuery(Map<String, Object> contract, Map<String, Object> pathItem, Map<?, ?> operation) {
+        java.util.LinkedHashSet<String> query = new java.util.LinkedHashSet<>();
+        for (Object declared : java.util.Arrays.asList(pathItem.get("parameters"), operation.get("parameters"))) {
+            if (!(declared instanceof List<?> parameters)) {
+                continue;
+            }
+            for (Object raw : parameters) {
+                Object parameter = raw;
+                // a parameter of the same document; those of another file are not query parameters the routes match on
+                if (parameter instanceof Map<?, ?> m && String.valueOf(m.get("$ref")).startsWith("#/")) {
+                    Object target = contract;
+                    for (String step : String.valueOf(m.get("$ref")).substring(2).split("/")) {
+                        target = ((Map<?, ?>) target).get(step);
+                    }
+                    parameter = target;
+                }
+                if (parameter instanceof Map<?, ?> p && "query".equals(p.get("in")) && Boolean.TRUE.equals(p.get("required"))) {
+                    query.add(p.get("name") + "=" + sample(p.get("schema")));
+                }
+            }
+        }
+        return String.join("&", query);
+    }
+
+    private static String sample(Object schema) {
+        if (!(schema instanceof Map<?, ?> s)) {
+            return "sweep";
+        }
+        if (s.get("enum") instanceof List<?> values && !values.isEmpty()) {
+            return String.valueOf(values.get(0));
+        }
+        return "integer".equals(s.get("type")) || "number".equals(s.get("type")) ? "1" : "sweep";
+    }
+
+    static String withQuery(String uri, String query) {
+        return query.isEmpty() ? uri : uri + (uri.contains("?") ? "&" : "?") + query;
     }
 
     static String concrete(String path) {
@@ -142,10 +188,12 @@ class WritesRequireAPermissionTest extends FullContextTest {
     }
 
     private Reply reply(Operation op, String token) {
-        WebTestClient.RequestBodySpec spec = this.client.method(HttpMethod.valueOf(op.method())).uri(concrete(op.path()))
+        WebTestClient.RequestBodySpec spec = this.client.method(HttpMethod.valueOf(op.method())).uri(withQuery(concrete(op.path()), op.query()))
                 .header("X-Tenant", TENANT_A)
                 .header("Authorization", "Bearer " + token)
-                .accept(MediaType.parseMediaType(op.accept().replace("*/*", "application/json")));
+                // an upload route matches on `Accept: multipart/form-data`: */* reaches it when no 2xx body is declared
+                .accept(!"*/*".equals(op.accept()) ? MediaType.parseMediaType(op.accept())
+                        : String.valueOf(op.contentType()).startsWith("multipart/") ? MediaType.ALL : MediaType.APPLICATION_JSON);
         EntityExchangeResult<String> result;
         if (op.hasBody()) {
             String type = op.contentType();

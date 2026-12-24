@@ -63,7 +63,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         RealResources.purge();
     }
 
-    record Read(String path, String accept) {
+    record Read(String path, String accept, String query, boolean dataLake) {
         String key() {
             return "GET " + this.path;
         }
@@ -76,6 +76,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
             merged = (Map<String, Object>) new Yaml(new SafeConstructor(new LoaderOptions())).load(in);
         }
         List<Read> reads = new ArrayList<>();
+        Map<String, Object> contract = merged;
         ((Map<String, Object>) merged.get("paths")).forEach((path, item) -> {
             if (!(((Map<String, Object>) item).get("get") instanceof Map<?, ?> op)) {
                 return;
@@ -90,7 +91,10 @@ class ReadsRequireAPermissionTest extends FullContextTest {
                     }
                 }
             }
-            reads.add(new Read(path, accept));
+            // a download route is matched on its query (`?download&path=…`): without it, it is never called
+            String query = path.contains("?download")
+                    ? WritesRequireAPermissionTest.requiredQuery(contract, (Map<String, Object>) item, op) : "";
+            reads.add(new Read(path, accept, query, op.get("tags") instanceof List<?> tags && tags.contains("data")));
         });
         return reads;
     }
@@ -115,7 +119,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         Map<String, String> observed = new LinkedHashMap<>();
         List<String> report = new ArrayList<>();
         for (Read read : reads()) {
-            String uri = WritesRequireAPermissionTest.concrete(read.path());
+            String uri = WritesRequireAPermissionTest.withQuery(WritesRequireAPermissionTest.concrete(read.path()), read.query());
             String accept = read.accept().replace("*/*", "application/json");
             // 16 MiB: `GET /docs/openapi.json` (D3, 2026-10-27) returns the whole contract (≈ 1.3 MB), beyond the
             // test client's default 256 KiB; reading it without assignment is INTENDED and leaks nothing of the tenant.
@@ -132,6 +136,10 @@ class ReadsRequireAPermissionTest extends FullContextTest {
             // other tests in the same JVM make it vary (measured on 2026-10-05).
             if (status / 100 == 2 && !leaked.isEmpty()) {
                 observed.put(read.key(), status + " leak");
+            } else if (read.dataLake() && status == 400 && body.contains("TENANT_CONFIGURATION_ERROR")) {
+                // Tenant A has no storage: getting as far as saying so means nothing checked a permission first. On a
+                // tenant WITH storage the same request is served (GET /data, the whole lake, was read by any member).
+                observed.put(read.key(), "400 past the permission check");
             } else if (status >= 500 && status != 501 && status != 503 && status != 504) {
                 observed.put(read.key(), String.valueOf(status));
             }
