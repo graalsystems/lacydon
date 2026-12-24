@@ -94,7 +94,7 @@ test('graph editor: create a fan-out / fan-in workflow, validated by the server'
   await choose(panel, page, 'Job', /eco2mix-ingest/u);
   // … then an AI agent and an approval, both after the job (fan-out), and a final job (fan-in).
   await page.getByTestId('workflow-palette-agent').click();
-  await panel.locator('#field-prompt').fill('Résume la consommation extraite.');
+  await panel.locator('#field-prompt').fill('Summarize the extracted consumption.');
   await page.getByTestId('workflow-palette-approval').click();
   await page.getByTestId('workflow-palette-job').click();
   await choose(panel, page, 'Job', /conso-regionale-daily/u);
@@ -157,7 +157,7 @@ test('graph editor: edit an existing workflow, problem reported then fixed', asy
   await expect(page.getByTestId('step-node-ai-summary')).toContainText('1');
   await shoot(page, 'workflows-graph-edition-problem');
 
-  await panel.locator('#field-prompt').fill('Résume ');
+  await panel.locator('#field-prompt').fill('Summarize ');
   await panel.getByRole('button', { name: '{{ steps.extract.outputs }}' }).click();
   await expect(panel.locator('#field-prompt')).toHaveValue('Summarize {{ steps.extract.outputs }}');
   await expect(page.getByTestId('workflow-editor-valid')).toBeVisible({ timeout: 10_000 });
@@ -214,7 +214,7 @@ test('run: graph by status, fan-out, outputs, approval decided', async ({ page }
   // Approve, with a comment: the run resumes, the next step starts.
   await page.getByTestId('workflow-approve-validation').click();
   const decision = page.getByTestId('workflow-decision-dialog');
-  await decision.locator('#field-comment').fill('Digits conformes au bilan RTE.');
+  await decision.locator('#field-comment').fill('Figures match the RTE report.');
   await shoot(page, 'workflows-run-approval');
   await decision.getByTestId('workflow-decision-form-submit').click();
   await expect(page.getByTestId('workflow-run-approvals')).toHaveCount(0);

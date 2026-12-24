@@ -146,7 +146,7 @@ test('/$tenant/roles/assignments — overview, permissions on demand, revocation
   // `<testId>-clear-filters` only exists in the "no result" state: here we go through
   // the filter’s reset option.
   await page.getByRole('combobox', { name: 'Principal' }).click();
-  await page.getByRole('option', { name: 'All : Principal' }).click();
+  await page.getByRole('option', { name: 'Tous : Principal' }).click();
   await expect(page.getByTestId('assignments-list-range')).toContainText('4');
 
   await page.getByTestId('revoke-asg_agent_mcp').click();
@@ -210,7 +210,7 @@ test('/$tenant/audit — sign-ins, agent recognized, filters, real refresh', asy
   await page.getByRole('option', { name: 'Agent', exact: true }).click();
   await expect(page.getByTestId('audit-list-range')).toContainText('2');
   await page.getByRole('combobox', { name: 'Principal' }).click();
-  await page.getByRole('option', { name: 'All : Principal' }).click();
+  await page.getByRole('option', { name: 'Tous : Principal' }).click();
   await expect(page.getByTestId('audit-list-range')).toContainText('8');
 
   // The legacy refresh was empty: here it reissues GET /auditlogs.

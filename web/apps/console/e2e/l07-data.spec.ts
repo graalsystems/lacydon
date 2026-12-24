@@ -162,8 +162,8 @@ test.describe('connections', () => {
     await expect(objects.getByText('public.v_conso_monthly')).toBeVisible();
     await objects.getByText('public.consommation_hourly').click();
     await expect(page.getByTestId('connection-schema')).toContainText('consommation_mw');
-    await expect(page.getByTestId('connection-preview')).toContainText('Consolidées');
-    await expect(page.getByTestId('connection-preview-meta')).toContainText('50 lines');
+    await expect(page.getByTestId('connection-preview')).toContainText('Consolidated');
+    await expect(page.getByTestId('connection-preview-meta')).toContainText('50 lignes');
     await shoot(page, 'l07-connection-explorer-table');
     expect(errors).toEqual([]);
   });

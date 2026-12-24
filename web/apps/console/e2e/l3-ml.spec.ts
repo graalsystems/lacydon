@@ -168,7 +168,7 @@ test.describe('experiments', () => {
     await page.getByTestId('experiment-definition-form-submit').click();
     await expect(page.getByText('Modifications enregistrées.')).toBeVisible();
     expect(patches).toEqual([
-      [{ op: 'replace', path: '/description', value: 'Trois modèles comparés : linéaire, boosting, forêt.' }],
+      [{ op: 'replace', path: '/description', value: 'Three models compared: linear, boosting, forest.' }],
     ]);
 
     await page.goto(`${EXPERIMENTS}/exp_detection_anomalies`);
@@ -291,7 +291,7 @@ test.describe('run comparison', () => {
       });
       await page.evaluate(() => document.fonts.ready);
       await charts.screenshot({
-        path: `${SHOTS}/l3-comparaison-courbes-${mode === 'dark' ? 'dark' : 'clair'}.png`,
+        path: `${SHOTS}/l3-comparison-curves-${mode === 'dark' ? 'dark' : 'light'}.png`,
         animations: 'disabled',
       });
       expect(errors).toEqual([]);

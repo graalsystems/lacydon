@@ -18,7 +18,7 @@ import { forbiddenFor, withoutAdmin } from './no-admin';
  * The public SCIM server (`/scim/v2/{tenantId}/…`, Entra's) is not simulated: the console does not call it.
  *
  * `sessionStorage['graal.mock.scim']` (absent: `energie-demo` is ARMED, linked to `idp_entra` — that is what set
- * Inès Moreau and the group "Analystes Énergie" of `db.ts`): `disarmed` — no configuration; `off` — 501
+ * Inès Moreau and the group "Energy Analysts" of `db.ts`): `disarmed` — no configuration; `off` — 501
  * `feature_disabled` (`graal.iam.scim.enabled=false`).
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };

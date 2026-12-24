@@ -17,10 +17,10 @@ const TENANT = 'energie-demo';
 const NAV = 'Navigation principale';
 
 const SCREENS = [
-  { name: 'flux', path: `/${TENANT}/streams`, permission: '/stream/create' },
+  { name: 'streams', path: `/${TENANT}/streams`, permission: '/stream/create' },
   { name: 'warehouses', path: `/${TENANT}/sql`, permission: '/datawarehouse/create' },
   { name: 'buckets', path: `/${TENANT}/buckets`, permission: '/bucket/create' },
-  { name: 'catalogue', path: `/${TENANT}/catalog`, permission: '/catalog/create' },
+  { name: 'catalog', path: `/${TENANT}/catalog`, permission: '/catalog/create' },
 ] as const;
 
 function watchConsole(page: Page) {

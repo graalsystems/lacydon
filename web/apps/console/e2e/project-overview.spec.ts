@@ -12,7 +12,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  *   2. a project's color → chip palette, preview of the sidebar "Project" block in
  *      dark and light, contrast MEASURED (≥ 3:1, WCAG 1.4.11), saved with JSON Patch.
  *
- * `project-vue-set-*.png` and `project-colour-*.png` captures in `docs/design/routes/`, light and dark.
+ * `project-overview-*.png` and `project-colour-*.png` captures in `docs/design/routes/`, light and dark.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -131,7 +131,7 @@ test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
 for (const [mode, suffix] of [
   ['dark', 'dark'],
-  ['light', 'clair'],
+  ['light', 'light'],
 ] as const) {
   test(`overview: one section per kind, name + link + status, one request per kind (${suffix})`, async ({
     page,
@@ -249,7 +249,7 @@ test('a cut-off kind (501 feature_disabled): “fonction indisponible” in ITS 
 
 for (const [mode, suffix] of [
   ['dark', 'dark'],
-  ['light', 'clair'],
+  ['light', 'light'],
 ] as const) {
   test(`project color: palette, sidebar preview, measured contrast, JSON Patch (${suffix})`, async ({
     page,

@@ -396,12 +396,12 @@ export function catalogFacets(params: SearchParams) {
 const COMMITS: Record<string, number> = {
   conso_temperature: 6,
   temperature_quotidienne: 3,
-  readings_counters: 2,
+  meter_readings: 2,
 };
 const ROWS_PER_COMMIT: Record<string, number> = {
   conso_temperature: 48,
   temperature_quotidienne: 1_460,
-  readings_counters: 120_000,
+  meter_readings: 120_000,
 };
 const BYTES_PER_ROW = 38;
 
@@ -483,7 +483,7 @@ export function statisticsOf(table: MockTable) {
             { name: 'annee', source_column: 'annee', transform: 'identity' },
             { name: 'code_insee_region_bucket', source_column: 'code_insee_region', transform: 'bucket[4]' },
           ]
-        : table.technical_name === 'readings_counters'
+        : table.technical_name === 'meter_readings'
           ? [{ name: 'date_releve_day', source_column: 'date_releve', transform: 'day' }]
           : [],
     sort_order:

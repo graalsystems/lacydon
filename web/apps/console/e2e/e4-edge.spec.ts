@@ -187,7 +187,7 @@ test.describe('edge — devices (ADR 0085)', () => {
     await expect(delivery.locator('[data-step-state="done"]')).toHaveCount(5);
     await expect(delivery).toContainText('En file');
     await expect(delivery).toContainText('Terminé');
-    await shoot(page, 'e4-run-book');
+    await shoot(page, 'e4-run-delivered');
 
     await page.goto(`${runs}/run_c3b5_203`);
     await expect(delivery).toHaveAttribute('data-state', 'expired');

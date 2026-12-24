@@ -99,7 +99,7 @@ test('the platform bounds the trial (date, cap), then removes it: the default sw
   await seed(page, 'trial');
   const watch = watchConsole(page);
   await signIn(page, `${BILLING}/payment-methods`);
-  await expect(page.getByTestId('trial-term-pm_essai')).toHaveText('Sans fin, sans plafond');
+  await expect(page.getByTestId('trial-term-pm_trial')).toHaveText('Sans fin, sans plafond');
   await page.getByTestId('trial-edit-pm_trial').click();
   const dialog = page.getByTestId('trial-edit-dialog');
   await expect(dialog).toBeVisible();
@@ -114,8 +114,8 @@ test('the platform bounds the trial (date, cap), then removes it: the default sw
   const term = page.getByTestId('trial-term-pm_trial');
   await expect(term).toHaveAttribute('data-trial', 'bounded');
   await expect(term).toContainText('Jusqu’au 31 déc. 2026');
-  await expect(term).toContainText(/Cap : 500,00/u);
-  await shoot(page, 'billing-trial-borne');
+  await expect(term).toContainText(/Plafond : 500,00/u);
+  await shoot(page, 'billing-trial-bounded');
 
   await page.getByTestId('trial-remove-pm_trial').click();
   await page.getByTestId('trial-remove-dialog-confirm').click();
@@ -134,8 +134,8 @@ test('tenant administrator: their trial read-only, and no trial to set', async (
   await page.addInitScript(() => sessionStorage.setItem('graal.mock.tenants', 'forbidden'));
   const watch = watchConsole(page);
   await signIn(page, `${BILLING}/payment-methods`);
-  await expect(page.getByTestId('trial-term-pm_essai')).toHaveText('Sans fin, sans plafond');
-  await expect(page.getByTestId('trial-readonly-pm_essai')).toHaveText('Lecture seule');
+  await expect(page.getByTestId('trial-term-pm_trial')).toHaveText('Sans fin, sans plafond');
+  await expect(page.getByTestId('trial-readonly-pm_trial')).toHaveText('Lecture seule');
   await expect(page.getByTestId('trial-edit-pm_trial')).toHaveCount(0);
   await expect(page.getByTestId('trial-remove-pm_trial')).toHaveCount(0);
   await shoot(page, 'billing-trial-read-alone');

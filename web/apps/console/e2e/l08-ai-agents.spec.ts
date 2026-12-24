@@ -69,7 +69,7 @@ test.describe('gateway LLM', () => {
     await expect(
       page.getByRole('navigation', { name: NAV }).getByRole('link', { name: 'Passerelle LLM' }),
     ).toBeVisible();
-    await expect(page.getByTestId('llm-providers')).toContainText('Modèles de la plateforme');
+    await expect(page.getByTestId('llm-providers')).toContainText('Platform models');
     await expect(page.getByTestId('llm-models')).toContainText('mistral-small');
     await shoot(page, 'gateway-models');
 
@@ -176,7 +176,7 @@ test.describe('governed agents', () => {
       .poll(() => page.getByTestId('agent-event').count(), { timeout: 15_000 })
       .toBeGreaterThan(before);
     await expect(page.getByTestId('validations-count')).toHaveText('2');
-    await shoot(page, 'agents-fil-direct');
+    await shoot(page, 'agents-live-feed');
     clean(watch);
   });
 

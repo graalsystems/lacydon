@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
  *   GRAAL_STYLE_CAPTURES=before|after GRAAL_E2E_PORT=5188 pnpm exec playwright test e2e/style-screenshots.spec.ts
  *
  * Destination: docs/porting/captures/<pass>/<phase>/<screen>-<mode>.png, where <pass> is
- * `GRAAL_STYLE_PASS` (default `style-temporal`; `style-night-electrique` for the 2026-10-02 pass).
+ * `GRAAL_STYLE_PASS` (default `style-temporal`; `style-electric-night` for the 2026-10-02 pass).
  * Each screen is also a smoke test: no console error tolerated.
  */
 const PHASE = process.env['GRAAL_STYLE_CAPTURES'];

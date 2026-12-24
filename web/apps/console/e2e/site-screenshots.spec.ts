@@ -261,7 +261,7 @@ const SCENES: Scene[] = [
     },
   },
   {
-    name: 'editeur-canvas',
+    name: 'editor-canvas',
     title: 'low-code editor, canvas and properties of a block',
     path: `/${TENANT}/editor/gph_conso`,
     ready: async (page) => {
@@ -276,7 +276,7 @@ const SCENES: Scene[] = [
     },
   },
   {
-    name: 'editeur-export',
+    name: 'editor-export',
     title: 'low-code editor, code export',
     path: `/${TENANT}/editor/gph_conso`,
     park: false,
@@ -299,7 +299,7 @@ const SCENES: Scene[] = [
     },
   },
   {
-    name: 'project-vue-set',
+    name: 'project-overview',
     title: 'overview of a project',
     path: PROJECT_HOME,
     ready: async (page) => {
@@ -362,7 +362,7 @@ const SCENES: Scene[] = [
     },
   },
   {
-    name: 'assignations',
+    name: 'assignments',
     title: 'role assignments',
     path: `/${TENANT}/roles/assignments`,
     ready: async (page) => {

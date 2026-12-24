@@ -78,7 +78,7 @@ test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
 for (const [mode, suffix] of [
   ['dark', 'dark'],
-  ['light', 'clair'],
+  ['light', 'light'],
 ] as const) {
   test(`list: project, destination, “used by”, filter by project (${suffix})`, async ({ page }) => {
     const { errors, resources } = watchConsole(page);

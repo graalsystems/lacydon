@@ -92,7 +92,7 @@ test.describe('table record', () => {
     await expect(schema.locator('[data-classification="sensitive"]')).toBeVisible();
 
     await page.getByTestId('tab-preview').click();
-    await expect(page.getByTestId('catalog-preview-meta')).toContainText('48 lines');
+    await expect(page.getByTestId('catalog-preview-meta')).toContainText('48 lignes');
     await expect(page.getByTestId('catalog-preview')).toContainText('Bretagne');
     await shoot(page, 'catalog-table-preview');
 
@@ -231,7 +231,7 @@ test.describe('Iceberg catalog, search, glossary', () => {
     await expect(sync).toHaveAttribute('data-status', 'completed');
     await expect(page.getByTestId('catalog-sync-detail')).toContainText('planifiée');
     await page.getByTestId('catalog-sync-run').click();
-    await expect(page.getByTestId('catalog-sync-detail')).toContainText('manual');
+    await expect(page.getByTestId('catalog-sync-detail')).toContainText('manuelle');
     await expect(page.getByTestId('catalog-database-list')).toContainText('t_energie_demo');
     await shoot(page, 'catalog-iceberg-synchronization');
     expect(errors).toEqual([]);
@@ -252,7 +252,7 @@ test.describe('Iceberg catalog, search, glossary', () => {
     await page.goto(`/${TENANT}/catalog`);
     await page.getByTestId('catalog-column-search-input').fill('point_delivery');
     await page.getByTestId('catalog-column-search-submit').click();
-    await expect(results).toContainText('readings_counters');
+    await expect(results).toContainText('meter_readings');
     await expect(results).toContainText('Dépréciée');
     await shoot(page, 'catalog-search-column');
     expect(errors).toEqual([]);

@@ -112,7 +112,7 @@ test.describe('buckets and explorer', () => {
     // Root: folders first, then files — checked on the order, not on an index (one more
     // folder in the demo data, `raw/`, shifted `README.md`).
     await expect(files.getByRole('row').nth(1)).toContainText('curated/');
-    await expect(files.getByRole('row', { name: /LISEZMOI\.md/u })).toBeVisible();
+    await expect(files.getByRole('row', { name: /README\.md/u })).toBeVisible();
     const names = (await files.getByRole('row').allInnerTexts())
       .slice(1)
       .map((row) => row.trim().split(/\s/u)[0] ?? '');
@@ -124,7 +124,7 @@ test.describe('buckets and explorer', () => {
     expect(names).toContain('README.md');
     // Delete targets FILES: `deleteFiles` does not walk a prefix (documented limit).
     await expect(
-      files.getByRole('row', { name: /LISEZMOI\.md/u }).getByTestId('bucket-file-delete'),
+      files.getByRole('row', { name: /README\.md/u }).getByTestId('bucket-file-delete'),
     ).toHaveCount(1);
     await expect(
       files.getByRole('row', { name: /curated\//u }).getByTestId('bucket-file-delete'),
@@ -227,7 +227,7 @@ test.describe('buckets and explorer', () => {
   });
 });
 
-test.describe('catalogue', () => {
+test.describe('catalog', () => {
   test('catalogs > databases > tables > fields, the tree expanded down to the field', async ({ page }) => {
     const { errors, resources } = watchConsole(page);
     await signIn(page, `/${TENANT}/catalog`);
@@ -429,7 +429,7 @@ test.describe('SQL warehouses', () => {
     await page.locator('#field-limit').fill('3');
     await page.getByTestId('sql-query-form-submit').click();
     await expect(page.getByTestId('sql-result')).toContainText('Île-de-France');
-    await expect(page.getByTestId('sql-result-meta')).toContainText('3 lines');
+    await expect(page.getByTestId('sql-result-meta')).toContainText('3 lignes');
     await expect(page.getByTestId('sql-result-meta')).toContainText('Résultat coupé à 3 lignes.');
     await shoot(page, 'l2-sql-query');
     expect(errors).toEqual([]);

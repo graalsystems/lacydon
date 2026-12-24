@@ -555,7 +555,7 @@ export function l5Cases(): L5Case[] {
       path: '/streams',
       body: toStreamPayload({
         ...streamDefaults(streamCatalogs),
-        name: 'readings-counters',
+        name: 'meter-readings',
         conf: 'log.retention.hours=24',
       }),
       contentType: vnd('stream'),

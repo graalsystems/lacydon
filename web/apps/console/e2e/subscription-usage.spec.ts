@@ -74,7 +74,7 @@ test.describe('costs per project: utilization rate (workstream 4)', () => {
     await page.getByTestId('usage-utilization-prj_meteo').focus();
     const details = page.getByRole('tooltip');
     await expect(details).toContainText('vCPU·h utilisés sur');
-    await expect(details).toContainText('GiB·h utilisés sur');
+    await expect(details).toContainText('Gio·h utilisés sur');
     await expect(details).toContainText('surdimensionnée');
     await page.getByTestId('usage-utilization-prj_meteo').hover();
     await page.waitForTimeout(200);
@@ -129,7 +129,7 @@ test.describe('“Subscription” page (workstream 5)', () => {
     await expect(nav.getByRole('link', { name: 'Factures', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Abonnement', exact: true })).toHaveCount(0);
     await page.goto(SUBSCRIPTION);
-    await expect(page.getByTestId('subscription-page')).toContainText(/unavailable/iu);
+    await expect(page.getByTestId('subscription-page')).toContainText(/indisponible/iu);
     await expect(page.getByTestId('subscription-subscribed')).toHaveCount(0);
     clean(watch, [/501/u]);
   });

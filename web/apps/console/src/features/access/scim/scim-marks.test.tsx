@@ -30,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals());
 const TENANT = 'energie-demo';
 const SCIM_GROUP: ContractGroup = {
   id: 'grp_entra_analystes',
-  name: 'Analystes Énergie',
+  name: 'Energy Analysts',
   metadata: { origin: 'scim', external_id: '4d7a1c2e-8f3b-4e6d-9a0c-5b1e7f2d3c48' },
   locked: false,
 };

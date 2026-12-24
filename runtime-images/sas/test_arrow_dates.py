@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """SAS dates arrive in the lake as real dates (observed on dev on 2026-10-23).
 
-`summary_day_region_2024`, written by the demo SAS project, had its `date` column (DATE9. format) as
+`bilan_jour_region_2024`, written by the demo SAS project, had its `date` column (DATE9. format) as
 `double`: 23376, the number of days since 1960-01-01. Trino, Spark and the catalog only saw
 a number in it. A variable with a date format must be written as `date32`, with a datetime format as
 `timestamp`, and come back unchanged into graal-sas. Red without the fix.

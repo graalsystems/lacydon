@@ -177,14 +177,14 @@ test.describe('Kerberos: identities of a project (ADR 0114, lot K2)', () => {
     await expect(page.getByTestId('identity-form-error')).toContainText('celui des runs de la plateforme');
     await shoot(page, 'k3-identity-refusal-namespace-runs');
     // Without /infrastructure/edit on the infrastructure: 403 translated, under the field.
-    await choose(page, 'infrastructure', 'cluster-read — namespace team-read (non trusted)');
+    await choose(page, 'infrastructure', 'cluster-read — namespace team-read (non fiable)');
     await page.getByTestId('identity-form-submit').click();
     await expect(page.locator('#field-infrastructure-error')).toContainText(
       'Il vous faut le droit de modifier cette infrastructure (/infrastructure/edit)',
     );
     await expect(page.getByText('You need')).toHaveCount(0);
     // The client’s cluster: 201, DECLARED kvno.
-    await choose(page, 'infrastructure', 'cluster-client — namespace team-client (non trusted)');
+    await choose(page, 'infrastructure', 'cluster-client — namespace team-client (non fiable)');
     await shoot(page, 'k3-identity-create-secret-cluster');
     await page.getByTestId('identity-form-submit').click();
     await expect(page.getByText('Identité svc-cluster créée')).toBeVisible();
@@ -223,7 +223,7 @@ test.describe('Kerberos: identities of a project (ADR 0114, lot K2)', () => {
     await page.locator('#field-name').fill('svc-tokens');
     await choose(page, 'realm', 'AD.ENERGIE.FR');
     await page.locator('#field-principal').fill('svc-graal@AD.ENERGIE.FR');
-    await choose(page, 'infrastructure', 'cluster-client — namespace team-client (non trusted)');
+    await choose(page, 'infrastructure', 'cluster-client — namespace team-client (non fiable)');
     await expect(page.locator('#field-kvno')).toHaveCount(1);
     await choose(page, 'content', 'Jetons de délégation (HDFS seul)');
     // Tokens have no kvno: the field disappears.

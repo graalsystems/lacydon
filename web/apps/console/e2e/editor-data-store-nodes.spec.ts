@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
  * What is verified: the panel offers only the engine’s connections (not the Neo4j `graph-reseau`), labeled
  * by their engine; the choice sets in the node’s `connection` parameter the UUID of the connection, and nothing else
  * (neither host nor secret); no console error. Screenshot `deviceScaleFactor: 2`:
- * `docs/design/routes/editeur-noeuds-stores.png`.
+ * `docs/design/routes/editor-nodes-stores.png`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'graal-admin';

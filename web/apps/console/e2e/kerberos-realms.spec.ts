@@ -79,7 +79,7 @@ test.describe('Kerberos: tenant realms (ADR 0114, lot K2)', () => {
     await expect(list).toContainText('dc2.ad.energie.fr:88');
     await expect(list).toContainText('→ ENERGIE-DEMO.GRAAL (.)');
     await expect(list).toContainText('ticket 10 h');
-    await expect(list).toContainText('renewable 168 h');
+    await expect(list).toContainText('renouvelable 168 h');
     // The managed KDC’s realm: projected, read-only (neither edit nor delete), a link to its tab.
     await expect(list).toContainText('ENERGIE-DEMO.GRAAL');
     await expect(list.locator('[data-managed="true"]')).toHaveCount(1);
@@ -110,11 +110,11 @@ test.describe('Kerberos: tenant realms (ADR 0114, lot K2)', () => {
     await dialog.locator('#field-renewLifetime').fill('86400');
     await dialog.getByTestId('realm-form-submit').click();
     await expect(page.getByText('Realm LAC.INTERNAL enregistré')).toBeVisible();
-    await expect(list).toContainText('renewable 24 h');
+    await expect(list).toContainText('renouvelable 24 h');
 
     // Delete a realm that an identity designates: 409 translated, the realm remains.
     await page.getByTestId('realm-remove-rlm_ad').click();
-    await expect(page.getByTestId('realm-remove-dialog')).toContainText('Delete le realm AD.ENERGIE.FR ?');
+    await expect(page.getByTestId('realm-remove-dialog')).toContainText('Supprimer le realm AD.ENERGIE.FR ?');
     await page.getByTestId('realm-remove-dialog-confirm').click();
     await expect(
       page.getByText(

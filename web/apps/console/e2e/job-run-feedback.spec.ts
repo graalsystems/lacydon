@@ -178,16 +178,16 @@ test('4 — Metrics of a run: bars per table and per phase, tiles for scalars, t
   await expect(rows).toContainText('pipeline=contracts');
   // Sorted from largest to smallest, value as text.
   await expect(rows.getByTestId('run-measure-bar')).toHaveText([
-    /^contracts.*18\s?432 lines$/u,
-    /^avenants.*6\s?120 lines$/u,
-    /^clients.*2\s?304 lines$/u,
-    /^_dlt_loads.*1 lines$/u,
+    /^contracts.*18\s?432 lignes$/u,
+    /^avenants.*6\s?120 lignes$/u,
+    /^clients.*2\s?304 lignes$/u,
+    /^_dlt_loads.*1 lignes$/u,
   ]);
   await expect(page.getByTestId('run-measure-chart-dlt.phase_seconds')).toContainText(
     'dlt.phase_seconds par phase',
   );
-  await expect(page.getByTestId('run-measure-tile-dlt.load_packages')).toContainText('1 number');
-  await expect(page.getByTestId('run-measure-tile-run.duration_seconds')).toContainText('95 seconds');
+  await expect(page.getByTestId('run-measure-tile-dlt.load_packages')).toContainText('1 nombre');
+  await expect(page.getByTestId('run-measure-tile-run.duration_seconds')).toContainText('95 secondes');
   // The table remains the complete view.
   await expect(page.getByTestId('run-measures')).toContainText('table=avenants');
   await shoot(page, 'job-run-returns-metrics');

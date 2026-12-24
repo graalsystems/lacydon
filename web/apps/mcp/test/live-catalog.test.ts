@@ -12,7 +12,7 @@ import { openSession } from '../src/server.ts';
  * user (realm password, `graal-ui` client). Read-only: nothing is created.
  *
  * Green on dev on 2026-10-23 (graal-api f5143c7f, `claire` in `energie-demo`, table
- * `summary_day_region_2024`, `GRAAL_API_URL=https://app.dev.graal.systems/api/v1`):
+ * `bilan_jour_region_2024`, `GRAAL_API_URL=https://app.dev.graal.systems/api/v1`):
  *
  *   GRAAL_MCP_LIVE_TABLE=<technical_name of an Iceberg table> pnpm -C web/apps/mcp test:live:catalogue
  *

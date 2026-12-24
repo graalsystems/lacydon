@@ -56,13 +56,13 @@ test.describe('data explorer', () => {
     const preview = page.getByTestId('warehouse-table-preview');
     // Exact cells: the concatenated text of row 5 ("line 5" then "18.5") contains "line 51".
     const cell = (text: string) => preview.getByRole('cell', { name: text, exact: true });
-    await expect(cell('line 1')).toBeVisible();
-    await expect(cell('line 51')).toHaveCount(0);
+    await expect(cell('row 1')).toBeVisible();
+    await expect(cell('row 51')).toHaveCount(0);
     await shoot(page, 'table');
 
     await page.getByTestId('warehouse-table-preview-next').click();
-    await expect(cell('line 51')).toBeVisible();
-    await expect(cell('line 1')).toHaveCount(0);
+    await expect(cell('row 51')).toBeVisible();
+    await expect(cell('row 1')).toHaveCount(0);
 
     await page.getByTestId('warehouse-table-query').click();
     await page.waitForURL((url) => url.searchParams.get('sql') !== null);
@@ -78,7 +78,7 @@ test.describe('data explorer', () => {
     await expect(topics).toContainText('measurements.substations');
     await shoot(page, 'stream-topics');
 
-    await page.getByRole('button', { name: 'Ouvrir le sujet mesures.postes' }).click();
+    await page.getByRole('button', { name: 'Ouvrir le sujet measurements.substations' }).click();
     await expect(page.getByTestId('stream-partitions')).toBeVisible();
     const messages = page.getByTestId('stream-messages');
     await expect(messages).toContainText('PS-0042');

@@ -56,7 +56,7 @@ test('SQL live: a query on the tenant’s Iceberg table returns rows', async ({ 
   await page.locator('#field-limit').fill('5');
   await page.getByTestId('sql-query-form-submit').click();
   await expect(page.getByTestId('sql-result')).toContainText('Bretagne', { timeout: 30_000 });
-  await expect(page.getByTestId('sql-result-meta')).toContainText('5 lines');
+  await expect(page.getByTestId('sql-result-meta')).toContainText('5 lignes');
   // 13 metropolitan regions: the page of 5 is cut, and the screen says so.
   await expect(page.getByTestId('sql-result-meta')).toContainText('Résultat coupé à 5 lignes.');
   await shoot(page, 'live-sql-query');

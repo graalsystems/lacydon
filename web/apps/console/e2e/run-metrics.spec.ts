@@ -61,7 +61,7 @@ test('run: the declared metrics (platform and dbt), then resources', async ({ pa
   await expect(table).toContainText('command=run, status=success');
   await expect(table).toContainText('run.duration_seconds');
   // The unit is translated, never the raw key.
-  await expect(table).toContainText('lines');
+  await expect(table).toContainText('lignes');
   await expect(table).not.toContainText('run.measures.units');
   await shoot(page, 'metrics-run-declared');
 

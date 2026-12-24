@@ -75,7 +75,7 @@ test.describe('file preview', () => {
     const { errors, resources } = watchConsole(page);
     const requested: string[] = [];
     page.on('request', (request) => requested.push(request.url()));
-    await signIn(page, `${BUCKET}?tab=files&path=reports%2Fapercus%2F`);
+    await signIn(page, `${BUCKET}?tab=files&path=reports%2Fpreviews%2F`);
     const files = page.getByTestId('bucket-files');
     const dialog = page.getByTestId('bucket-file-preview-dialog');
     const row = (name: string) => files.getByRole('row', { name: new RegExp(`${escape(name)}`, 'u') });
@@ -146,7 +146,7 @@ test.describe('file preview', () => {
       await expect(
         dialog.getByTestId('bucket-file-preview-dialog-parquet-rows').locator('tbody tr'),
       ).toHaveCount(100);
-      await expect(dialog).toContainText('240 lines');
+      await expect(dialog).toContainText('240 lignes');
       if (name.includes('zstd')) await shoot(page, 'preview-bucket-parquet');
       await close(page, dialog);
     }
@@ -182,7 +182,7 @@ test.describe('file preview', () => {
     await close(page, dialog);
 
     // eco2mix export announced as 40 MB (~0.9 MiB served): partial read, reported.
-    await page.goto(`${BUCKET}?tab=files&path=raw%2Feco2mix-raw%2F`);
+    await page.goto(`${BUCKET}?tab=files&path=raw%2Feco2mix-brut%2F`);
     await preview('eco2mix-regional-cons-def-2025.csv');
     await expect(dialog.getByTestId('bucket-file-preview-dialog-truncated')).toBeVisible();
     await expect(dialog.getByTestId('bucket-file-preview-dialog-csv').locator('tbody tr')).toHaveCount(100);
@@ -207,7 +207,7 @@ test.describe('file preview', () => {
         length: Number(response.headers()['content-length'] ?? 0),
       });
     });
-    await signIn(page, `${BUCKET}?tab=files&path=reports%2Fapercus%2F`);
+    await signIn(page, `${BUCKET}?tab=files&path=reports%2Fpreviews%2F`);
     const files = page.getByTestId('bucket-files');
     const dialog = page.getByTestId('bucket-file-preview-dialog');
     const row = files.getByRole('row', { name: /measurements-2019-2025\.zstd\.parquet/u });

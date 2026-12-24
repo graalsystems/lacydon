@@ -113,7 +113,7 @@ test.describe('managed warehouses (ADR 0100)', () => {
 
     const form = page.getByTestId('warehouse-form');
     // Discarded and said: the cluster written by the tenant admin (untrusted), the global one (shared).
-    await expect(form).toContainText('cluster-client (non trusted');
+    await expect(form).toContainText('cluster-client (non fiable');
     await expect(form).toContainText('graal-run (partagée entre organisations)');
     await expect(form).toContainText('graal-run-gpu (partagée entre organisations)');
     await page.locator('#field-infrastructure').click();

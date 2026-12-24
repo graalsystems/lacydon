@@ -76,7 +76,7 @@ test('/$tenant/projects/$projectId — overview: counters, activity, quick acces
   await expect(page.getByTestId('overview-runs').locator('[data-status="succeeded"]')).toHaveCount(0);
   await shoot(page, 'wave1-project-overview-failures');
   await page.getByRole('combobox', { name: 'Statut' }).click();
-  await page.getByRole('option', { name: 'All : Status' }).click();
+  await page.getByRole('option', { name: 'Tous : Statut' }).click();
 
   // The pattern's search filters in memory (GET /projects/{id}/runs has neither `q` nor `sort`).
   await page.getByTestId('overview-runs-search').fill('zzz-missing');
@@ -364,7 +364,7 @@ test('creating a graph leads to a blank canvas, without errors', async ({ page }
 
   await page.getByTestId('resource-list-primary-action').click();
   await page.waitForURL(`**/${TENANT}/editor/new`);
-  await page.locator('#field-name').fill('Graph Invalide');
+  await page.locator('#field-name').fill('Invalid Graph');
   await page.getByTestId('graph-form-submit').click();
   await expect(page.getByText('Lettres minuscules, chiffres et tirets uniquement.')).toBeVisible();
 

@@ -128,7 +128,7 @@ test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
 for (const [mode, suffix] of [
   ['dark', 'dark'],
-  ['light', 'clair'],
+  ['light', 'light'],
 ] as const) {
   test(`captures ${PHASE} — in a project and at organization level (${suffix})`, async ({ page }) => {
     const errors = watchConsole(page);
@@ -146,7 +146,7 @@ for (const [mode, suffix] of [
     await page.goto(`/${TENANT}/buckets`);
     await expect(sidebar(page)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Buckets' })).toBeVisible();
-    await shoot(page, `project-context-${PHASE}-organisation-${suffix}`);
+    await shoot(page, `project-context-${PHASE}-organization-${suffix}`);
     expect(errors).toEqual([]);
   });
 }
@@ -273,12 +273,12 @@ test.describe('Project block of the sidebar', () => {
     expect(errors).toEqual([]);
   });
 
-  test('⌘K palette: project entries under “Project · <nom>”, organization ones apart', async ({ page }) => {
+  test('⌘K palette: project entries under “Projet · <nom>”, organization ones apart', async ({ page }) => {
     const errors = watchConsole(page);
     await signIn(page, `${PROJECT_HOME}/jobs`);
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog');
-    await expect(palette.getByText('Project · conso-energie', { exact: true })).toBeVisible();
+    await expect(palette.getByText('Projet · conso-energie', { exact: true })).toBeVisible();
     await expect(palette.getByText(`Organisation · ${TENANT}`, { exact: true })).toBeVisible();
     await expect(palette.getByTestId('palette-nav-jobs')).toBeVisible();
     await expect(palette.getByTestId('palette-nav-buckets')).toBeVisible();

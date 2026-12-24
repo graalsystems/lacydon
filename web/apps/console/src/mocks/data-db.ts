@@ -165,7 +165,7 @@ export type MockLogEntry = { at: string; message: string; source: string; level:
 
 /** Result of `POST /datawarehouses/{id}/queries` (`DataWarehouseQueryResult` in the contract, ADR 0020 §5). */
 /** The tables of the managed PostgreSQL database `analytics` (raw, staging, marts schemas). */
-const MANAGED_TABLES = ['raw.events', 'staging.evenements_propres', 'marts.activity_by_day'];
+const MANAGED_TABLES = ['raw.events', 'staging.clean_events', 'marts.activity_by_day'];
 
 export type MockQueryResult = {
   columns: { name: string; type: string }[];
@@ -415,7 +415,7 @@ function icebergTables(): MockTable[] {
       glossary_terms: [{ id: GLOSSARY_IDS.region, name: 'Région' }],
     },
     {
-      ...base('readings_counters', 30),
+      ...base('meter_readings', 30),
       id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000103',
       description: 'Index readings from smart meters, per delivery point.',
       updated: at(6),
@@ -479,7 +479,7 @@ const ICEBERG_COLUMNS: Record<
     ['tmax', 'double', 'double', true, 'Maximum temperature, °C'],
     ['tmoy', 'double', 'double', true, 'Average temperature, °C'],
   ],
-  readings_counters: [
+  meter_readings: [
     [
       'point_delivery',
       'string',

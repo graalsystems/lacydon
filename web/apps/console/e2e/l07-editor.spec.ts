@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
  * these fields, it does not reference the connection).
  *
  * Repository definition of done: the route renders **without a single console error**, and leaves
- * its `l07-editeur-*.png` captures in `docs/design/routes/`. Everything goes through MSW (connections
+ * its `l07-editor-*.png` captures in `docs/design/routes/`. Everything goes through MSW (connections
  * `pg-conso` and `sftp-meteo` of project `prj_conso`).
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');

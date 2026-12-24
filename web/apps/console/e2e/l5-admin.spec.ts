@@ -207,7 +207,7 @@ test.describe('quotas and capacity', () => {
     await shoot(page, 'l5-quotas');
     await cpu.getByRole('link').first().click();
     await atPath(page, `/${TENANT}/resources/quotas/runs.cpu.max`);
-    await expect(page.getByTestId('quota-pending')).toContainText('Relever le plafond de vCPU en cours à 16');
+    await expect(page.getByTestId('quota-pending')).toContainText('Raise the running vCPU limit to 16');
     await page.getByTestId('tab-increase').click();
     await page.locator('#field-newValue').fill('12');
     await page.getByTestId('quota-increase-submit').click();
@@ -226,7 +226,7 @@ test.describe('support', () => {
   test('list, new incident ticket, closing', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, `/${TENANT}/support`);
-    await expect(page.getByTestId('tickets-list').getByRole('row', { name: /Run bloqué/u })).toContainText(
+    await expect(page.getByTestId('tickets-list').getByRole('row', { name: /Run stuck/u })).toContainText(
       'Clos',
     );
     await shoot(page, 'l5-support');
@@ -297,7 +297,7 @@ test.describe('infrastructures and instance types', () => {
     await shoot(page, 'l5-infrastructures');
     await page.getByTestId('resource-list-primary-action').click();
     await atPath(page, `/${TENANT}/resources/infrastructures/new`);
-    await expect(page.getByTestId('infrastructure-connection-hint')).toContainText('rights');
+    await expect(page.getByTestId('infrastructure-connection-hint')).toContainText('droits');
     // Default mode: the platform cluster; the kubeconfig field does not appear.
     await expect(page.locator('#field-mode')).toContainText('Cluster de la plateforme');
     await expect(page.locator('#field-kubeconfig')).toHaveCount(0);
@@ -636,10 +636,10 @@ test.describe('bridges and streams', () => {
     await shoot(page, 'l5-streams');
     await page.getByTestId('resource-list-primary-action').click();
     await atPath(page, `/${TENANT}/streams/new`);
-    await page.locator('#field-name').fill('Readings Compteurs');
+    await page.locator('#field-name').fill('Meter readings');
     await page.getByTestId('stream-form-submit').click();
     await expect(page.locator('#field-name-error')).toBeVisible();
-    await page.locator('#field-name').fill('readings-counters');
+    await page.locator('#field-name').fill('meter-readings');
     await choose(page, 'infrastructure', /graal-run/u);
     // The identity is MANDATORY (NOT NULL column, 400 MISSING_PARAMETER on dev without it).
     await choose(page, 'identity', 'agent-mcp');
@@ -651,7 +651,7 @@ test.describe('bridges and streams', () => {
     await expect(error).not.toContainText('Stream invalid');
     await page.locator('#field-conf').fill('log.retention.hours=24');
     await page.getByTestId('stream-form-submit').click();
-    await atPath(page, /^\/energie-demo\/streams\/str_readings_counters_\d+$/u);
+    await atPath(page, /^\/energie-demo\/streams\/str_meter_readings_\d+$/u);
     const summary = page.getByTestId('stream-summary');
     await expect(summary).toContainText('Kafka géré');
     await expect(summary).toContainText('agent-mcp');
@@ -754,7 +754,7 @@ test.describe('workspaces', () => {
     await page.getByTestId('workspace-form-submit').click();
     const error = page.getByTestId('workspace-form-error');
     await expect(error).toContainText('runs.cpu.max');
-    await expect(error).toContainText('cap 12 vCPU');
+    await expect(error).toContainText('plafond 12 vCPU');
     await expect(error).not.toContainText('Operation results');
     await shoot(page, 'l9-space-quota-exceeded');
     clean(watch, [/status of 400/u]);
@@ -818,7 +818,7 @@ test.describe('endpoints de serving', () => {
     await expect(page.getByTestId('endpoint-form')).not.toContainText('Ce champ est obligatoire');
     await shoot(page, 'l5-endpoint-new');
     await page.getByTestId('endpoint-form-submit').click();
-    await atPath(page, `${PROJECT}/endpoints/ept_prevision_pointe_001`);
+    await atPath(page, `${PROJECT}/endpoints/ept_peak_forecast_001`);
     // The model is a reference (rule 21): its text changes from the short id to the name when the list of
     // models arrives. The link, however, is stable.
     await expect(

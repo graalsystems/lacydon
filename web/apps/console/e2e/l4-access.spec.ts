@@ -116,7 +116,7 @@ test.describe('tokens and agents', () => {
     const list = page.getByTestId('tokens-list');
     await expect(list.getByRole('row', { name: /agent-mcp/u })).toContainText('Agent');
     await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('API personnel');
-    await expect(list.getByRole('row', { name: /poste-camille/u })).toContainText('vos droits');
+    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('vos droits');
     await noLeak(page);
     await shoot(page, 'l4-tokens');
     expect(errors).toEqual([]);
@@ -387,7 +387,7 @@ test.describe('members, groups, identity providers', () => {
     await signIn(page, `/${TENANT}/members`);
     await page.getByTestId('members-groups-link').click();
     await atPath(page, `/${TENANT}/groups`);
-    // 3 since ADR 0121: "Analystes Énergie", set up by SCIM.
+    // 3 since ADR 0121: "Energy Analysts", set up by SCIM.
     await expect(page.getByTestId('groups-list-range')).toContainText('3');
     await shoot(page, 'l4-groups');
     await page.getByTestId('resource-list-primary-action').click();
@@ -467,7 +467,7 @@ test.describe('identity federation (F8.8) and white label (F9.11)', () => {
 
     // LDAP: connection URL, users DN, bind DN and password (masked).
     await page.goto(`/${TENANT}/identity-providers/new`);
-    await page.locator('#field-name').fill('Directory injoignable');
+    await page.locator('#field-name').fill('Unreachable directory');
     await choose(page, 'type', 'Annuaire LDAP');
     await expect(page.locator('#field-bindCredential')).toHaveAttribute('type', 'password');
     await page.locator('#field-connectionUrl').fill('ldaps://ldap.unreachable.invalid:636');

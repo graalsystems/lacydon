@@ -267,7 +267,7 @@ test.describe('palette ⌘K', () => {
     await expect(palette).toBeVisible();
     // Lot L5: every navigation entry has a screen — the palette lists them ALL.
     // 2026-11-04: in sidebar order, those of the open project first, then the organization.
-    await expect(palette.getByText('Project · conso-energie', { exact: true })).toBeVisible();
+    await expect(palette.getByText('Projet · conso-energie', { exact: true })).toBeVisible();
     await expect(palette.getByTestId(/^palette-nav-/u)).toHaveText([
       // The open project: its overview, then what it carries in the contract.
       'Vue d’ensemble',
@@ -287,7 +287,7 @@ test.describe('palette ⌘K', () => {
       'Assistant de code',
       'Agents',
       'Clés de la passerelle',
-      // L'organisation.
+      // The organization.
       'Tous les projets',
       'Activité',
       'Éditeur low-code',

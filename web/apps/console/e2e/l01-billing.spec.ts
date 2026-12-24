@@ -245,7 +245,7 @@ test.describe('credit notes and direct debits (wave 2)', () => {
     await shoot(page, 'l01-credit-confirm');
     await page.getByTestId('invoice-cancel-confirm').click();
     await atPath(page, `${BILLING}/invoices/GS-2026-0042`);
-    await expect(page.locator('main h1').first()).toContainText('Credit GS-2026-0042');
+    await expect(page.locator('main h1').first()).toContainText('Avoir GS-2026-0042');
     await expect(page.getByTestId('invoice-summary')).toContainText('Avoir émis');
     await expect(page.getByTestId('invoice-total')).toContainText('-1 445,40');
     await expect(page.getByTestId('credit-note-credited')).toHaveText('GS41');
@@ -387,7 +387,7 @@ test.describe('payment methods', () => {
     await page.getByTestId('resource-list-primary-action').click();
     await atPath(page, `${BILLING}/payment-methods/new`);
     const mandate = page.getByTestId('sepa-mandate');
-    await expect(mandate).toContainText('Opérateur graal (démo)');
+    await expect(mandate).toContainText('graal operator (demo)');
     await expect(mandate).toContainText('FR12ZZZ123456');
     await expect(page.getByTestId('sepa-mandate-reference')).toHaveText(/^GRAAL-[A-Z0-9]{16}$/u);
     await expect(mandate).toContainText('8 semaines');

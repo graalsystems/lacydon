@@ -258,7 +258,7 @@ test('agents and policies: live feed (SSE); approval decided in the console afte
     await expect
       .poll(() => adminPage.getByTestId('agent-event').count(), { timeout: 20_000 })
       .toBeGreaterThan(before);
-    await shoot(adminPage, 'l08-live-agents-fil-direct');
+    await shoot(adminPage, 'l08-live-agents-live-feed');
 
     // A write subject to approval: 202, then claire decides in the console.
     const original = (

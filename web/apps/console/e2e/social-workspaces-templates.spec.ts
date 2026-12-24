@@ -177,7 +177,7 @@ test.describe('panel social', () => {
     // My gestures (Camille launched the job) AND the activity of the project I follow (Yanis modified the job).
     await expect(feed.getByTestId('activity-act-0001')).toBeVisible();
     await expect(feed.getByTestId('activity-act-0002')).toContainText('Yanis Benali');
-    await shoot(page, 'profile-fil');
+    await shoot(page, 'profile-feed');
     await page.getByTestId('tab-following').click();
     const list = page.getByTestId('following-list');
     await expect(list).toContainText('conso-energie');

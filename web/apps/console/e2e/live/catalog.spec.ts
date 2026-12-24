@@ -12,15 +12,15 @@ import { ensureShots, LIVE, LIVE_TIMEOUT, ORIGIN, shoot, signInLive, TENANT, wat
  *
  *   GRAAL_LIVE_ORIGIN=https://app.dev.graal.systems GRAAL_KC_URL=https://identity.dev.graal.systems \
  *   GRAAL_LIVE_TENANT=energie-demo GRAAL_LIVE_REALM=<realm d'energie-demo> GRAAL_KC_USER=claire \
- *   GRAAL_KC_PASSWORD=… pnpm exec playwright test e2e/live/catalogue.spec.ts
+ *   GRAAL_KC_PASSWORD=… pnpm exec playwright test e2e/live/catalog.spec.ts
  *
  * `GRAAL_LIVE_CATALOG_TABLE` chooses the table (`iceberg.t_<tenant>.<table>`, default
- * `summary_day_region_2024`, present on dev). Skipped without `GRAAL_KC_PASSWORD`.
+ * `bilan_jour_region_2024`, present on dev). Skipped without `GRAAL_KC_PASSWORD`.
  */
 test.skip(!LIVE, 'GRAAL_KC_PASSWORD not set: live smoke test skipped');
 test.beforeAll(ensureShots);
 
-const TABLE = process.env['GRAAL_LIVE_CATALOG_TABLE'] ?? 'summary_day_region_2024';
+const TABLE = process.env['GRAAL_LIVE_CATALOG_TABLE'] ?? 'bilan_jour_region_2024';
 const NAMESPACE = `t_${TENANT.replace(/[^a-z0-9]/gu, '_')}`;
 const PAGE = `/${TENANT}/catalog/iceberg/${NAMESPACE}/${TABLE}`;
 
@@ -41,7 +41,7 @@ test('table page: overview, schema, preview, statistics, history, usage', async 
   await shoot(page, 'live-catalog-schema');
 
   await page.getByTestId('tab-preview').click();
-  await expect(page.getByTestId('catalog-preview-meta')).toContainText('lines', { timeout: 120_000 });
+  await expect(page.getByTestId('catalog-preview-meta')).toContainText('lignes', { timeout: 120_000 });
   await expect(page.getByTestId('catalog-preview')).toBeVisible();
   await shoot(page, 'live-catalog-preview');
 

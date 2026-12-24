@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
  * Smoke test of the firewall's "Outbound flows allowed by connections" section (2026-11-06): one row per
  * tenant connection, its destinations as a run's NetworkPolicy opens them, the jobs that cite or bind it,
  * with their links (rule 21), and the sentence that says these are not firewall rules.
- * Read-only. `parefeu-flux-*.png` capture in `docs/design/routes/`. Mocks: `egress-handlers.ts`.
+ * Read-only. `firewall-stream-*.png` capture in `docs/design/routes/`. Mocks: `egress-handlers.ts`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';

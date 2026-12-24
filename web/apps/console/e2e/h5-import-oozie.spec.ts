@@ -50,7 +50,7 @@ test('Oozie import — /$tenant/projects/$projectId/workflows/import-oozie: dry 
     .getByTestId('oozie-workflow')
     .fill('<workflow-app name="sales-daily"><start to="a"/></workflow-app>');
   await page.getByTestId('oozie-properties').fill('nameNode=hdfs://nn:8020\nfaute');
-  await expect(page.getByTestId('oozie-invalid')).toContainText('line 2');
+  await expect(page.getByTestId('oozie-invalid')).toContainText('ligne 2');
   await expect(page.getByTestId('oozie-dry-run')).toBeDisabled();
   await page.getByTestId('oozie-properties').fill('nameNode=hdfs://nn:8020');
 

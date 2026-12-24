@@ -77,7 +77,7 @@ test('ResourceForm — /$tenant/projects/new: zod, then creation and redirect', 
   await expect(page.getByRole('heading', { name: 'Nouveau projet' })).toBeVisible();
 
   // Pattern fields carry a stable id `#field-<nom>`: a language-independent locator.
-  await page.locator('#field-name').fill('Project Invalide');
+  await page.locator('#field-name').fill('Invalid Project');
   await page.getByTestId('project-form-submit').click();
   await expect(page.getByText('Lettres minuscules, chiffres et tirets uniquement.')).toBeVisible();
   await shoot(page, 'patterns-project-form');

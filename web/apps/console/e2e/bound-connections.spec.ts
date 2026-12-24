@@ -107,11 +107,11 @@ test('1 — job: bindings read in the Summary by name, edited in Definition (ref
   await expect(
     field.locator('[data-testid^="rows-connectionBindings-"][data-testid$="-remove"]'),
   ).toHaveCount(2);
-  await expect(field.getByRole('combobox', { name: 'Connection, line 1' })).toContainText('s3-energie');
+  await expect(field.getByRole('combobox', { name: 'Connexion, ligne 1' })).toContainText('s3-energie');
 
   // A third binding: a reserved prefix is refused BEFORE sending, no request.
   await field.getByTestId('rows-connectionBindings-add').click();
-  await choose(field, page, 'Connection, line 3', /^pg-conso/u);
+  await choose(field, page, 'Connexion, ligne 3', /^pg-conso/u);
   await field.getByLabel('Préfixe, ligne 3').fill('AWS_PG');
   await page.getByTestId('job-definition-form-submit').click();
   await expect(form.locator('#field-connectionBindings-error')).toContainText(
@@ -166,7 +166,7 @@ test('2 — wizard: a connection bound at the Options step, sent in the POST', a
   const field = page.getByTestId('rows-connectionBindings');
   await field.getByTestId('rows-connectionBindings-add').click();
   // Only BINDABLE connections are offered: databases, http, s3 (not sftp, not hdfs).
-  await field.getByRole('combobox', { name: 'Connection, line 1' }).click();
+  await field.getByRole('combobox', { name: 'Connexion, ligne 1' }).click();
   await expect(page.getByRole('option', { name: /sftp-meteo/u })).toHaveCount(0);
   await expect(page.getByRole('option', { name: /hdfs-lac/u })).toHaveCount(0);
   await page.getByRole('option', { name: /^api-odre/u }).click();

@@ -149,7 +149,7 @@ test.describe('SCIM provisioning: identity providers section (ADR 0121)', () => 
 });
 
 test.describe('SCIM marks: provisioned members and groups (ADR 0121)', () => {
-  test('“SCIM” badge on Inès and on “Analystes Énergie”, read-only group', async ({ page }) => {
+  test('“SCIM” badge on Inès and on “Energy Analysts”, read-only group', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, `/${TENANT}/members`);
     await expect(page.getByTestId('member-scim-usr_ines_moreau')).toHaveText('SCIM');
@@ -161,7 +161,7 @@ test.describe('SCIM marks: provisioned members and groups (ADR 0121)', () => {
 
     await page.goto(`/${TENANT}/groups`);
     await expect(page.getByTestId('group-scim-grp_entra_analystes')).toHaveText('SCIM');
-    await page.getByRole('link', { name: 'Analystes Énergie' }).click();
+    await page.getByRole('link', { name: 'Energy Analysts' }).click();
     await page.waitForURL((url) => url.pathname === `/${TENANT}/groups/grp_entra_analystes`);
     await expect(page.getByTestId('group-scim-note')).toContainText('Microsoft Entra ID');
     await expect(page.getByTestId('group-delete')).toHaveCount(0);

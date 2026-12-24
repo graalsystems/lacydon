@@ -346,7 +346,7 @@ test('demonstration rehearsal — 7 acts', async ({ page }) => {
       const bucket = buckets.find((b) => b.name === TENANT);
       expect(bucket, 'the tenant bucket is missing').toBeTruthy();
       const parquet = await listParquet(page, bucket!.id);
-      expect(parquet, 'none Parquet sub curated/').toBeGreaterThan(0);
+      expect(parquet, 'no Parquet under curated/').toBeGreaterThan(0);
       lastRun = `${job!.id}/runs/${runId}`;
       return `run ${runId.slice(0, 8)} complete in ${total.toFixed(0)} s (first log at ${firstLog.toFixed(0)} s), ${parquet} Parquet under curated/`;
     },
@@ -372,7 +372,7 @@ test('demonstration rehearsal — 7 acts', async ({ page }) => {
     await page.goto(`${home}/workflows/new`);
     await expect(page.getByTestId('workflow-wizard')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1_500);
-    return 'assistant de workflow render';
+    return 'workflow wizard rendered';
   });
 
   // ── Act 5: findable and queryable ────────────────────────────────────────────────────
@@ -384,7 +384,7 @@ test('demonstration rehearsal — 7 acts', async ({ page }) => {
     await page.getByTestId('warehouses-list').getByText(WAREHOUSE, { exact: true }).click();
     await page.getByTestId('warehouse-query').click();
     await page.waitForURL((url) => url.pathname.endsWith('/query'));
-    const sql = process.env['GRAAL_DEMO_SQL'] ?? 'SELECT count(*) AS lines, min(1) AS un FROM proof_dev';
+    const sql = process.env['GRAAL_DEMO_SQL'] ?? 'SELECT count(*) AS total, min(1) AS one FROM preuve_dev';
     await page.locator('#field-sql').fill(sql);
     const t0 = Date.now();
     await page.getByTestId('sql-query-form-submit').click();

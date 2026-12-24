@@ -105,7 +105,7 @@ const highlights = (root: Locator) =>
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
 for (const [mode, suffix] of [
-  ['light', 'clair'],
+  ['light', 'light'],
   ['dark', 'dark'],
 ] as const) {
   test(`captures — summary, hovering a pill, editor (${suffix})`, async ({ page }) => {

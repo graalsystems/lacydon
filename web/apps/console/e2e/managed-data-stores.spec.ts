@@ -184,7 +184,7 @@ test.describe('managed stores (ADR 0120)', () => {
     await expect(page.getByTestId('datastore-engine-ecphoria')).toBeDisabled();
     const reason = page.getByTestId('datastore-engine-ecphoria-reason');
     await expect(reason).toContainText('501');
-    await expect(reason).toContainText('graal.datastore.<engine>.image');
+    await expect(reason).toContainText('graal.datastore.<moteur>.image');
     await expect(reason).toContainText('condensat');
     await shoot(page, 'ecphoria-non-pinned');
     expect(errors).toEqual([]);
@@ -213,14 +213,14 @@ test.describe('managed stores (ADR 0120)', () => {
     await choose(page, 'ecLexicalProfile', 'Multilingue');
     await page.getByTestId('rows-ecClientKeys-add').click();
     await page.getByLabel('Nom de la clé, ligne 1').fill('assistant');
-    await page.getByLabel('Fingerprint SHA-256, line 1').fill('the-cleartext-secret');
+    await page.getByLabel('Empreinte SHA-256, ligne 1').fill('the-cleartext-secret');
     await page.getByTestId('datastore-wizard-next').click();
     // A secret pasted instead of the fingerprint is refused before sending.
     await expect(page.getByTestId('datastore-ecphoria-options')).toContainText('SHA-256 du secret');
-    await page.getByLabel('Fingerprint SHA-256, line 1').fill('ab'.repeat(32));
+    await page.getByLabel('Empreinte SHA-256, ligne 1').fill('ab'.repeat(32));
     await page.getByTestId('rows-ecExternalClients-add').click();
-    await page.getByLabel('Espace de noms, line 1').fill('assistant');
-    await page.getByLabel('Étiquettes de pods, line 1').fill('app=assistant-docs');
+    await page.getByLabel('Espace de noms, ligne 1').fill('assistant');
+    await page.getByLabel('Étiquettes de pods, ligne 1').fill('app=assistant-docs');
     await shoot(page, 'ecphoria-options');
     await page.getByTestId('datastore-wizard-next').click();
 
@@ -233,7 +233,7 @@ test.describe('managed stores (ADR 0120)', () => {
     await expect(page.getByRole('option', { name: '2 répliques' })).toHaveCount(0);
     await page.getByRole('option', { name: '3 répliques' }).click();
     await page.getByTestId('datastore-wizard-next').click();
-    await expect(page.getByTestId('datastore-review')).toContainText('assistant (Read)');
+    await expect(page.getByTestId('datastore-review')).toContainText('assistant (Lecture)');
     await page.getByTestId('datastore-wizard-finish').click();
 
     await atPath(page, /\/datastores\/ds_ecphoria_/u);
@@ -291,7 +291,7 @@ test.describe('managed stores (ADR 0120)', () => {
     await page.getByLabel('Nom de la clé, ligne 2').fill('ingestion');
     await page.getByLabel('Rôle de la clé, ligne 2').click();
     await page.getByRole('option', { name: 'Écriture' }).click();
-    await page.getByLabel('Fingerprint SHA-256, line 2').fill('cd'.repeat(32));
+    await page.getByLabel('Empreinte SHA-256, ligne 2').fill('cd'.repeat(32));
     await page.getByTestId('rows-ecExternalClients-0-remove').click();
     await shoot(page, 'ecphoria-clients');
     await page.getByTestId('datastore-clients-submit').click();

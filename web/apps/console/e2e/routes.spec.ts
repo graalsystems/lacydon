@@ -73,9 +73,9 @@ test('ordinary user: GET /tenants never requested, selector collapsed, 0 console
     if (new URL(response.url()).pathname === '/api/v1/tenants') lists.push(response.status());
   });
   await signIn(page);
-  const selecteur = page.getByRole('button', { name: /organisation|tenant/iu });
-  await expect(selecteur).toContainText(TENANT);
-  await selecteur.click();
+  const selector = page.getByRole('button', { name: /organisation|tenant/iu });
+  await expect(selector).toContainText(TENANT);
+  await selector.click();
   await expect(page.getByRole('menuitem').filter({ hasText: TENANT })).toHaveCount(1);
   await expect(page.getByRole('menuitem').filter({ hasText: 'northern-council' })).toHaveCount(0);
   await shoot(page, 'selector-tenant-403');
@@ -105,8 +105,8 @@ test('platform administrator: the selector lists all tenants', async ({ page }) 
     if (new URL(response.url()).pathname === '/api/v1/tenants') lists.push(response.status());
   });
   await signIn(page);
-  const selecteur = page.getByRole('button', { name: /organisation|tenant/iu });
-  await selecteur.click();
+  const selector = page.getByRole('button', { name: /organisation|tenant/iu });
+  await selector.click();
   await expect(page.getByRole('menuitem').filter({ hasText: 'northern-council' })).toHaveCount(1);
   await expect(page.getByRole('menuitem').filter({ hasText: 'graal-admin' })).toHaveCount(1);
   await page.keyboard.press('Escape');
