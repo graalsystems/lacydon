@@ -112,7 +112,7 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
                 {brand.brandName}
               </span>
             ) : (
-              <Wordmark className="h-8 text-foreground" />
+              <Wordmark withTagline className="h-10 text-foreground" />
             )}
             <p className="font-title text-3xl leading-tight font-light tracking-[-0.03em] text-balance text-foreground">
               {t('login.tagline')}

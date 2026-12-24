@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LOGO_PARTS } from '@graalsystems/brand';
 import type { ResolvedTheme } from '@graalsystems/theme';
 import acmeRaw from '@graalsystems/themes/example/folder/theme.resolved.json?raw';
 import { render, screen } from '@testing-library/react';
@@ -63,7 +64,7 @@ function renderSidebar() {
   return screen.getByTestId('sidebar-project');
 }
 
-describe('sidebar: open project block', () => {
+describe('sidebar: header and open project block', () => {
   let stop = () => undefined as void;
   beforeEach(() => {
     // jsdom has no matchMedia (read by SidebarProvider for mobile mode): a wide screen.
@@ -87,6 +88,13 @@ describe('sidebar: open project block', () => {
     resetDeploymentTheme();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('shows the whole graal logo in the header, "SYSTEMS" included', () => {
+    renderSidebar();
+    const header = document.querySelector('[data-sidebar="header"]');
+    const drawn = Array.from(header?.querySelectorAll('svg path') ?? [], (path) => path.getAttribute('d'));
+    expect(drawn).toEqual(LOGO_PARTS.map((part) => part.d));
   });
 
   it('without a deployment theme (graal-night): tinted with the accent and bordered with `signal`', () => {
