@@ -1982,6 +1982,7 @@ paths:
       tags:
         - assignment
       summary: Create a assignment
+      description: "Grants a role on a resource, optionally until expires_at. Granting what already exists keeps one assignment and replaces its end date. Refused with 400: ASSIGNMENT_EXPIRY_INVALID (date in the past or too far ahead), ASSIGNMENT_LAST_ADMINISTRATOR (the tenant would keep no permanent Tenant Administrator)."
       operationId: createRoleAssignment
       requestBody:
         description: The assignment to be created
@@ -2799,6 +2800,14 @@ components:
         updated:
           type: string
           format: "date-time"
+        expires_at:
+          type: string
+          format: date-time
+          description: "The instant the assignment stops granting; absent when permanent. In a request: in the future and at most 5 years ahead. Granting again what already exists replaces it (absent: permanent again)."
+        expired:
+          type: boolean
+          readOnly: true
+          description: "Present and true on an assignment past its date: it grants nothing, is still listed for whoever manages it, and is deleted 90 days after that date by default."
         metadata:
           type: object
           additionalProperties:

@@ -48,6 +48,14 @@ public class RoleAssignment implements Serializable, Persistable<String> {
      */
     private Instant updated;
     /**
+     * The instant the assignment stops granting; {@code null}: permanent (ADR 0134).
+     */
+    private Instant expiresAt;
+    /**
+     * Set by the reads on a row past its date, {@code null} otherwise: the database decides, with its own clock.
+     */
+    private Boolean expired;
+    /**
      * A raw bucket containing all the specific properties of the assignment.
      */
     private Metadata metadata;

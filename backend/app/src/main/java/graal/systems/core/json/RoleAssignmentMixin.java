@@ -12,7 +12,10 @@ package graal.systems.core.json;
  */
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.time.Instant;
 
 
 public abstract class RoleAssignmentMixin {
@@ -31,6 +34,13 @@ public abstract class RoleAssignmentMixin {
 
     @JsonProperty("role_id")
     private String roleId;
+
+    @JsonProperty("expires_at")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Instant expiresAt;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean expired;
 
     @JsonIgnore
     abstract boolean isNew();

@@ -35,6 +35,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -73,6 +75,38 @@ public class RoleManager implements RoleManagerInputPort {
     private graal.systems.iam.port.MfaPolicyManagerInputPort mfaPolicyManager;
 
     static final String TENANT_ADMINISTRATOR = "0000-0000-0000-0001";
+
+    static final int MAX_EXPIRY_YEARS = 5;
+
+    /** ADR 0134: an end date is in the future, and near enough for someone to still know why it is there. */
+    private Mono<Void> validExpiry(RoleAssignment assignment) {
+        Instant end = assignment.getExpiresAt();
+        if (end == null) {
+            return Mono.empty();
+        }
+        Instant now = this.instantFactory.now();
+        if (!end.isAfter(now) || end.isAfter(now.atOffset(ZoneOffset.UTC).plusYears(MAX_EXPIRY_YEARS).toInstant())) {
+            return Mono.error(StandardErrorCodes.ASSIGNMENT_EXPIRY_INVALID.wrapAsException(String.valueOf(MAX_EXPIRY_YEARS)));
+        }
+        return Mono.empty();
+    }
+
+    /**
+     * The end date of an administrator must not leave the tenant without one once it has passed: another
+     * permanent administrator has to remain. Checked under a lock, or two such grants would each count on
+     * the other.
+     */
+    private Mono<Void> keepsAnAdministrator(Tenant tenant, RoleAssignment assignment) {
+        if (assignment.getExpiresAt() == null || !TENANT_ADMINISTRATOR.equals(assignment.getRoleId())
+                || !CommonActions.TENANT.equals(assignment.getResourceType()) || !tenant.getId().equals(assignment.getResourceId())) {
+            return Mono.empty();
+        }
+        return this.roleRepositoryAdapter.lockAdministrators(tenant)
+                .then(Mono.defer(() -> this.roleRepositoryAdapter.hasPermanentAdministratorBesides(tenant,
+                        assignment.getPrincipalType(), assignment.getPrincipalId())))
+                .flatMap(kept -> kept ? Mono.empty()
+                        : Mono.error(StandardErrorCodes.ASSIGNMENT_LAST_ADMINISTRATOR.wrapAsException()));
+    }
 
     private void resyncMfaIfAdministrator(Tenant tenant, RoleAssignment assignment) {
         if (this.mfaPolicyManager != null && assignment != null && TENANT_ADMINISTRATOR.equals(assignment.getRoleId())) {
@@ -230,8 +264,10 @@ public class RoleManager implements RoleManagerInputPort {
                 && (assignment.getPrincipalId().equals(this.cliClientId) || assignment.getPrincipalId().equals(this.uiClientId))) {
             return Mono.error(StandardErrorCodes.ASSIGNMENT_PRINCIPAL_RESERVED.wrapAsException(assignment.getPrincipalId()));
         }
-        return visibleRole(tenant, assignment)
+        return validExpiry(assignment)
+                .then(visibleRole(tenant, assignment))
                 .then(existingResource(tenant, assignment))
+                .then(keepsAnAdministrator(tenant, assignment))
                 .then(Mono.defer(() -> this.roleRepositoryAdapter.createRoleAssignment(tenant, assignment)));
     }
 
@@ -246,6 +282,11 @@ public class RoleManager implements RoleManagerInputPort {
     public Mono<RoleAssignment> createRoleAssignment(Tenant tenant, RoleAssignment assignment) {
         assignment.setCreated(this.instantFactory.now());
         assignment.setUpdated(this.instantFactory.now());
+        assignment.setExpired(null);
+        if (assignment.getExpiresAt() != null) {
+            // The precision of the column, so that the answer is what a later read returns.
+            assignment.setExpiresAt(assignment.getExpiresAt().truncatedTo(ChronoUnit.MICROS));
+        }
         return complete(assignment).then(ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .flatMap(a -> {

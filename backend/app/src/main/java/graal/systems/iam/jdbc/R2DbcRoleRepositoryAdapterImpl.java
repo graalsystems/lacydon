@@ -39,6 +39,20 @@ import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
 
+    /** The columns {@link #roleAssignmentMapper} reads; {@code ra} is the table or the view of the active rows. */
+    private static final String ASSIGNMENT_COLUMNS = "ra.id as \"ra_id\"," +
+            "ra.role_id as \"ra_role_id\"," +
+            "ra.principal_id as \"ra_principal_id\"," +
+            "ra.principal_type as \"ra_principal_type\"," +
+            "ra.resource_id as \"ra_resource_id\"," +
+            "ra.resource_type as \"ra_resource_type\"," +
+            "ra.updated as \"ra_updated\"," +
+            "ra.created as \"ra_created\"," +
+            "ra.expires_at as \"ra_expires_at\"," +
+            "ra.expires_at <= statement_timestamp() as \"ra_expired\"";
+
+    private static final String TENANT_ADMINISTRATOR = "0000-0000-0000-0001";
+
     public final BiFunction<Row, RowMetadata, RoleAndAssignment> roleAndAssignmentMapper = (row, meta) -> {
         Role role = this.roleMapper.apply(row, meta);
         RoleAssignment assignment = this.roleAssignmentMapper.apply(row, meta);
@@ -68,6 +82,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
         assignment.setResourceType(row.get("ra_resource_type", String.class));
         assignment.setUpdated(row.get("ra_updated", Instant.class));
         assignment.setCreated(row.get("ra_created", Instant.class));
+        assignment.setExpiresAt(row.get("ra_expires_at", Instant.class));
+        assignment.setExpired(Boolean.TRUE.equals(row.get("ra_expired", Boolean.class)) ? Boolean.TRUE : null);
 //        assignment.setMetadata(JsonUtils.parseJson(getObjectMapper(), row.get("ra_metadata", String.class), new TypeReference<>() {
 //        }));
         return assignment;
@@ -226,14 +242,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     public Mono<RoleAssignment> findRoleAssignmentById(Tenant tenant, String assignmentId) {
         return this.databaseClient
                 .sql("select " +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
+                        ASSIGNMENT_COLUMNS +
                         " from s_iam.role_assignment as ra where tenant_id = :tenant_id and id = :id")
                 .bind("tenant_id", tenant.getId())
                 .bind("id", assignmentId)
@@ -242,37 +251,22 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     }
 
     /**
-     * Creates an assignment, or returns THE ONE THAT ALREADY EXISTS.
+     * Creates an assignment; when the same right is already there (the six columns of
+     * {@code role_assignment_3_constraint_1}), REPLACES its end date — longer, shorter or none (ADR 0134).
+     * One statement, so that concurrent grants leave one row with one of the dates.
      *
-     * <p>⚠️ The {@code on conflict … do nothing} below is deliberate — assigning the same
-     * role to the same principal on the same resource twice is not an error. But the old code
-     * chained {@code .then().thenReturn(roleAssignment)}, so it returned the IN-MEMORY object with
-     * the UUID it had just drawn, <strong>whether the row had been inserted or not</strong>.</p>
-     *
-     * <p>Measured on 2026-09-27, second identical call:</p>
-     * <pre>
-     * POST /api/v1/assignments                  -> 201, id=05c7ff7e-…, created=2026-09-27T11:04:17Z
-     * GET  /api/v1/assignments/05c7ff7e-…       -> 404 ASSIGNMENT_NOT_FOUND
-     * </pre>
-     *
-     * <p>A ghost id, with a success code: same family as debt 29 of
-     * {@code backend/CLAUDE.md} (the 202 that deleted nothing). The console inherited a much more
-     * visible defect from it — it looks for the row it has just created in a list <em>sorted by
-     * date</em> and paged at 20: the assignment actually present dated from the day before, hence page 4,
-     * and the screen showed "nothing new" without an error. It is the live check
-     * {@code assignments : revocation REELLE} that fell on it.</p>
-     *
-     * <p>So the written rows are counted, and on zero the existing row is re-read by its NATURAL
-     * KEY — the six columns of {@code role_assignment_3_constraint_1}. The caller receives an
-     * id they can read back and revoke, which is the only honest answer.</p>
+     * <p>The returned object is what is STORED ({@code returning}): an id the caller can read back and
+     * revoke, never the one drawn here when the row already existed. A row that had expired is a new grant:
+     * its creation date is renewed, so that the lists sorted by date show it first.</p>
      */
     @Transactional(readOnly = false)
     @Override
     public Mono<RoleAssignment> createRoleAssignment(Tenant tenant, RoleAssignment roleAssignment) {
-        roleAssignment.setId(UUID.randomUUID().toString());
+        String drawn = UUID.randomUUID().toString();
+        roleAssignment.setId(drawn);
         return this.databaseClient
                 .sql("""
-                        insert into s_iam.role_assignment(
+                        insert into s_iam.role_assignment as ra(
                             id, 
                             tenant_id, 
                             role_id, 
@@ -282,6 +276,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                             resource_type,
                             created, 
                             updated,
+                            expires_at,
                             metadata
                         ) values (
                             :id, 
@@ -293,12 +288,16 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                             :resource_type,
                             :created, 
                             :updated,
+                            :expires_at,
                             :metadata
                         )
                         on conflict on constraint role_assignment_3_constraint_1
-                        do nothing
-                        """)
-                .bind("id", roleAssignment.getId())
+                        do update set
+                            expires_at = excluded.expires_at,
+                            updated = excluded.updated,
+                            created = case when ra.expires_at <= statement_timestamp() then excluded.created else ra.created end
+                        returning """ + " " + ASSIGNMENT_COLUMNS)
+                .bind("id", drawn)
                 .bind("tenant_id", tenant.getId())
                 .bind("role_id", roleAssignment.getRoleId())
                 .bind("principal_id", roleAssignment.getPrincipalId())
@@ -307,50 +306,87 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .bind("resource_type", roleAssignment.getResourceType())
                 .bind("created", roleAssignment.getCreated())
                 .bind("updated", roleAssignment.getUpdated())
+                .bind("expires_at", fromOrEmpty(roleAssignment.getExpiresAt(), Instant.class))
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, roleAssignment.getMetadata(), new TypeReference<>() {
                 }), String.class))
-                .fetch()
-                .rowsUpdated()
-                .flatMap(lines -> lines > 0
-                        ? Mono.just(roleAssignment)
-                        : findRoleAssignmentByNaturalKey(tenant, roleAssignment));
-    }
-
-    /**
-     * The assignment identified by the six columns of {@code role_assignment_3_constraint_1}.
-     *
-     * <p>Serves the only case where the insert wrote nothing: the row exists, and it is ITS id
-     * that must be returned. The {@code switchIfEmpty} should never fire — an insert without a written
-     * row and without a conflict would mean that the constraint has changed under the code — but an
-     * empty {@code Mono} would give a silent 404 here, so we say it.</p>
-     */
-    private Mono<RoleAssignment> findRoleAssignmentByNaturalKey(Tenant tenant, RoleAssignment requested) {
-        return this.databaseClient
-                .sql("select " +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
-                        " from s_iam.role_assignment as ra" +
-                        " where ra.tenant_id = :tenant_id and ra.role_id = :role_id" +
-                        " and ra.principal_id = :principal_id and ra.principal_type = :principal_type" +
-                        " and ra.resource_id = :resource_id and ra.resource_type = :resource_type")
-                .bind("tenant_id", tenant.getId())
-                .bind("role_id", requested.getRoleId())
-                .bind("principal_id", requested.getPrincipalId())
-                .bind("principal_type", requested.getPrincipalType())
-                .bind("resource_id", requested.getResourceId())
-                .bind("resource_type", requested.getResourceType())
                 .map(this.roleAssignmentMapper)
                 .one()
-                .switchIfEmpty(Mono.error(new IllegalStateException(
-                        "assignment neither inserted nor found by its natural key: role=" + requested.getRoleId()
-                                + " principal=" + requested.getPrincipalType() + "/" + requested.getPrincipalId()
-                                + " resource=" + requested.getResourceType() + "/" + requested.getResourceId())));
+                // The row that was there keeps its own metadata: what was sent is only returned for a new one.
+                .map(stored -> {
+                    if (drawn.equals(stored.getId())) {
+                        stored.setMetadata(roleAssignment.getMetadata());
+                    }
+                    return stored;
+                });
+    }
+
+    @Transactional(readOnly = false)
+    @Override
+    public Mono<Void> lockAdministrators(Tenant tenant) {
+        return this.databaseClient
+                .sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                .bind("key", "role-assignment-administrators:" + tenant.getId())
+                .then();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Mono<Boolean> hasPermanentAdministratorBesides(Tenant tenant, String principalType, String principalId) {
+        // An assignment that designates nobody (vanished user, empty group, machine token) does not count.
+        return this.databaseClient
+                .sql("""
+                        select exists (
+                            select 1 from s_iam.active_role_assignment as ra
+                            where ra.tenant_id = :tenant_id and ra.role_id = :role
+                            and ra.resource_type = 'tenant' and ra.resource_id = :tenant_id
+                            and ra.expires_at is null
+                            and not (ra.principal_type = :principal_type and ra.principal_id = :principal_id)
+                            and (
+                                (ra.principal_type = 'user' and exists (select 1 from s_iam."user" u
+                                    where u.tenant_id = :tenant_id and u.id = ra.principal_id))
+                                or (ra.principal_type = 'group' and exists (select 1 from s_iam.group_member gm
+                                    where gm.tenant_id = :tenant_id and gm.group_id = ra.principal_id))
+                            )
+                        ) as res
+                        """)
+                .bind("tenant_id", tenant.getId())
+                .bind("role", TENANT_ADMINISTRATOR)
+                .bind("principal_type", principalType)
+                .bind("principal_id", principalId)
+                .map(r -> r.get("res", Boolean.class))
+                .one();
+    }
+
+    @Override
+    public Mono<Instant> databaseNow() {
+        return this.databaseClient.sql("select statement_timestamp() as res")
+                .map(r -> r.get("res", Instant.class))
+                .one();
+    }
+
+    @Override
+    public Flux<String> findTenantsWithAdministratorExpired(Instant after, Instant until) {
+        // The expired rows are what is looked for: this one reads the table.
+        return this.databaseClient
+                .sql("""
+                        select distinct ra.tenant_id as res from s_iam.role_assignment as ra
+                        where ra.role_id = :role and ra.resource_type = 'tenant'
+                        and ra.expires_at > :after and ra.expires_at <= :until
+                        """)
+                .bind("role", TENANT_ADMINISTRATOR)
+                .bind("after", after)
+                .bind("until", until)
+                .map(r -> r.get("res", String.class))
+                .all();
+    }
+
+    @Transactional(readOnly = false)
+    @Override
+    public Mono<Long> deleteRoleAssignmentsExpiredBefore(Instant limit) {
+        return this.databaseClient
+                .sql("delete from s_iam.role_assignment where expires_at < :limit")
+                .bind("limit", limit)
+                .fetch().rowsUpdated();
     }
 
     @Transactional(readOnly = true)
@@ -398,7 +434,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
         return this.databaseClient
                 .sql("""
                         select a.permission as res
-                        from s_iam.role_assignment as ra
+                        from s_iam.active_role_assignment as ra
                         left join s_iam.role as r on r.id = ra.role_id
                         left join s_iam.permission as a on a.role_id = ra.role_id
                         where ra.tenant_id = :tenant_id
@@ -455,7 +491,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
         return this.databaseClient
                 .sql("""
                         select count(*) > 0 as res
-                        from s_iam.role_assignment as ra
+                        from s_iam.active_role_assignment as ra
                         left join s_iam.role as r on r.id = ra.role_id
                         left join s_iam.permission as a on a.role_id = ra.role_id
                         where ra.tenant_id = :tenant_id
@@ -486,15 +522,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "r.type as \"r_type\"," +
                         "r.updated as \"r_updated\"," +
                         "r.created as \"r_created\"," +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
-                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
+                        ASSIGNMENT_COLUMNS +
+                        " from s_iam.role as r left join s_iam.active_role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
                 .bind("tenant_id", tenant.getId())
                 .bind("principal_id", user.getId())
                 .bind("principal_type", "user")
@@ -516,15 +545,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "r.type as \"r_type\"," +
                         "r.updated as \"r_updated\"," +
                         "r.created as \"r_created\"," +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
-                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
+                        ASSIGNMENT_COLUMNS +
+                        " from s_iam.role as r left join s_iam.active_role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
                 .bind("tenant_id", tenant.getId())
                 .bind("principal_id", group.getId())
                 .bind("principal_type", "group")
@@ -543,15 +565,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "r.type as \"r_type\"," +
                         "r.updated as \"r_updated\"," +
                         "r.created as \"r_created\"," +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
-                        " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
+                        ASSIGNMENT_COLUMNS +
+                        " from s_iam.role as r left join s_iam.active_role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.principal_id = :principal_id and ra.principal_type = :principal_type")
                 .bind("tenant_id", tenant.getId())
                 .bind("principal_id", identity.getId())
                 .bind("principal_type", "identity")
@@ -570,14 +585,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "r.type as \"r_type\"," +
                         "r.updated as \"r_updated\"," +
                         "r.created as \"r_created\"," +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
+                        ASSIGNMENT_COLUMNS +
                         " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id and ra.resource_id = :resource_id and ra.resource_type = :resource_type order by ra.created desc, ra.id")
                 .bind("tenant_id", tenant.getId())
                 .bind("resource_id", id)
@@ -597,14 +605,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         "r.type as \"r_type\"," +
                         "r.updated as \"r_updated\"," +
                         "r.created as \"r_created\"," +
-                        "ra.id as \"ra_id\"," +
-                        "ra.role_id as \"ra_role_id\"," +
-                        "ra.principal_id as \"ra_principal_id\"," +
-                        "ra.principal_type as \"ra_principal_type\"," +
-                        "ra.resource_id as \"ra_resource_id\"," +
-                        "ra.resource_type as \"ra_resource_type\"," +
-                        "ra.updated as \"ra_updated\"," +
-                        "ra.created as \"ra_created\"" +
+                        ASSIGNMENT_COLUMNS +
                         " from s_iam.role as r left join s_iam.role_assignment as ra on r.id = ra.role_id where ra.tenant_id = :tenant_id order by ra.created desc, ra.id")
                 .bind("tenant_id", tenant.getId())
                 .map(this.roleAndAssignmentMapper)

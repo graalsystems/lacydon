@@ -277,7 +277,7 @@ public class R2dbcAgentRepositoryAdapterImpl implements AgentRepositoryAdapter {
     public Mono<Boolean> ownsPrincipal(String tenantId, String userId, String principalId) {
         return this.db.sql("""
                         select (select count(*) from s_iam.application a where a.tenant_id = :tenant_id and a.id = :principal and a.user_id = :user)
-                             + (select count(*) from s_iam.role_assignment r where r.tenant_id = :tenant_id and r.principal_type = 'user'
+                             + (select count(*) from s_iam.active_role_assignment r where r.tenant_id = :tenant_id and r.principal_type = 'user'
                                   and r.principal_id = :user and r.resource_type in ('identity', 'application') and r.resource_id = :principal) as n""")
                 .bind("tenant_id", tenantId).bind("principal", principalId).bind("user", userId)
                 .map((row, meta) -> row.get("n", Long.class)).one().map(n -> n > 0).defaultIfEmpty(false);

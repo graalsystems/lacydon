@@ -39,6 +39,11 @@ public enum StandardErrorCodes {
     ASSIGNMENT_NOT_FOUND("ASSIGNMENT_NOT_FOUND", "Assignment %s doesn't exist"),
     /** 400 (lot KG2b): a PUBLIC client shared by all the users of the realm (console, CLI) receives no role. */
     ASSIGNMENT_PRINCIPAL_RESERVED("ASSIGNMENT_PRINCIPAL_RESERVED", "The client %s is shared by every user of the realm: it receives no role"),
+    /** 400 (ADR 0134): an end date in the past, or too far ahead. */
+    ASSIGNMENT_EXPIRY_INVALID("ASSIGNMENT_EXPIRY_INVALID", "expires_at must be in the future and at most %s years ahead"),
+    /** 400 (ADR 0134): an end date that would leave the tenant without a permanent Tenant Administrator. */
+    ASSIGNMENT_LAST_ADMINISTRATOR("ASSIGNMENT_LAST_ADMINISTRATOR",
+            "The last permanent Tenant Administrator assignment can not get an end date: grant another permanent one first"),
     EXTERNAL_USER_NOT_FOUND("EXTERNAL_USER_NOT_FOUND", "External user %s doesn't exist"),
     IDENTITY_CREATION_FAILED("IDENTITY_CREATION_FAILED", "Can not create the identity %s"),
     IDENTITY_DELETION_FAILED("IDENTITY_DELETION_FAILED", "Can not delete the identity %s"),
