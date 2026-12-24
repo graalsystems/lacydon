@@ -83,7 +83,7 @@ retire un droit.
 - Le propriétaire d'une couche peut partager la couche, l'une de ses bases ou l'une de ses tables.
 - En SQL, sur l'entrepôt dédié de votre organisation, une requête s'exécute quand vous pouvez lire **toutes**
   les tables qu'elle nomme. Sans droit sur toute l'organisation, écrivez les tables sous la forme
-  `iceberg.schema.table`.
+  `iceberg.schema.table` : `SHOW TABLES` donne les trois parties.
 - Les jobs, `CREATE TABLE AS`, Spark, Python, les notebooks et les pipelines low-code lisent tout le lac ou
   rien : ils demandent le droit de lecture du catalogue sur l'organisation.
 

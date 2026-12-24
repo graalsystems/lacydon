@@ -555,5 +555,10 @@ class DedicatedSqlEngineManagerTest {
 
         Mockito.verify(this.sql).queryRestricted(any(), any(), any(), any(), anyInt(), anyInt(), eq(tables));
         Mockito.verify(this.sql, Mockito.never()).query(any(), any(), any(), any(), anyInt(), anyInt());
+
+        // The list of tables: the same ones, under the name that a query of theirs must write, without asking the engine.
+        StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, dw).map(graal.systems.system.Table::getName))
+                .expectNext("iceberg.t_energie_demo.x").verifyComplete();
+        Mockito.verify(this.sql, Mockito.never()).findTables(any(), any(), any());
     }
 }
