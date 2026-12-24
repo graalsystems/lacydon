@@ -129,6 +129,31 @@ class IcebergTableListingTest {
     }
 
     @Test
+    @DisplayName("REST catalog answer: the table UUID and the field ids are read; an unreadable one has no columns")
+    void identitiesFromARestAnswer() {
+        tools.jackson.databind.JsonNode response = tools.jackson.databind.json.JsonMapper.shared().readTree("""
+                {"graal-table-name": "ventes",
+                 "metadata-location": "s3://bucket/ventes/metadata/00001.metadata.json",
+                 "metadata": {"format-version": 2, "table-uuid": "9c12d441-03fe-4693-9a96-a0705ddf69c1",
+                   "location": "s3://bucket/ventes", "current-schema-id": 1,
+                   "schemas": [{"type": "struct", "schema-id": 1, "fields": [
+                     {"id": 3, "name": "amount", "required": false, "type": "long"},
+                     {"id": 7, "name": "region", "required": true, "type": "string"}]}],
+                   "current-snapshot-id": -1, "properties": {}}}
+                """);
+
+        EngineTable table = IcebergTableListing.fromRestCatalog("t_energie_demo", response);
+
+        assertThat(table.uuid()).isEqualTo("9c12d441-03fe-4693-9a96-a0705ddf69c1");
+        assertThat(table.columns()).extracting(EngineColumn::fieldId).containsExactly(3, 7);
+        EngineTable unreadable = IcebergTableListing.fromRestCatalog("t_energie_demo",
+                tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("graal-table-name", "broken"));
+        assertThat(unreadable.name()).isEqualTo("broken");
+        assertThat(unreadable.uuid()).isNull();
+        assertThat(unreadable.columns()).isNull();
+    }
+
+    @Test
     @DisplayName("isolation: a tenant only sees its own namespace; namespace absent → empty; table absent → empty")
     void tenantNamespaceOnly() {
         sales();
