@@ -63,7 +63,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
         RealResources.purge();
     }
 
-    record Read(String path, String accept, String query, boolean dataLake) {
+    record Read(String path, String accept, String query) {
         String key() {
             return "GET " + this.path;
         }
@@ -94,7 +94,7 @@ class ReadsRequireAPermissionTest extends FullContextTest {
             // a download route is matched on its query (`?download&path=…`): without it, it is never called
             String query = path.contains("?download")
                     ? WritesRequireAPermissionTest.requiredQuery(contract, (Map<String, Object>) item, op) : "";
-            reads.add(new Read(path, accept, query, op.get("tags") instanceof List<?> tags && tags.contains("data")));
+            reads.add(new Read(path, accept, query));
         });
         return reads;
     }
@@ -136,9 +136,9 @@ class ReadsRequireAPermissionTest extends FullContextTest {
             // other tests in the same JVM make it vary (measured on 2026-10-05).
             if (status / 100 == 2 && !leaked.isEmpty()) {
                 observed.put(read.key(), status + " leak");
-            } else if (read.dataLake() && status == 400 && body.contains("TENANT_CONFIGURATION_ERROR")) {
+            } else if (status == 400 && body.contains("TENANT_CONFIGURATION_ERROR")) {
                 // Tenant A has no storage: getting as far as saying so means nothing checked a permission first. On a
-                // tenant WITH storage the same request is served (GET /data, the whole lake, was read by any member).
+                // tenant WITH storage the same request is served (GET /data and GET /libraries).
                 observed.put(read.key(), "400 past the permission check");
             } else if (status >= 500 && status != 501 && status != 503 && status != 504) {
                 observed.put(read.key(), String.valueOf(status));

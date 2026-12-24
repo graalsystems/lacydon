@@ -13,6 +13,9 @@ access.
 A **library** is a file the scheduler drops into the run's container before starting it. It is the
 mechanism by which **the code itself** arrives, not only the dependencies.
 
+Libraries are a shelf shared by the whole organization: every member sees and downloads every library, so never put a
+secret in a library.
+
 ```bash
 # 1. upload the file — the API returns a key
 curl -s -X POST "$GRAAL_API/libraries" \

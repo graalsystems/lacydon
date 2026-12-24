@@ -14,6 +14,9 @@ Une **bibliothèque** est un fichier que le planificateur dépose dans le conten
 le démarrer. C'est le mécanisme par lequel arrive **le code lui-même**, pas seulement les
 dépendances.
 
+Les bibliothèques forment une étagère commune à toute l'organisation : chaque membre voit et télécharge chacune
+d'elles, ne mettez donc jamais de secret dans une bibliothèque.
+
 ```bash
 # 1. envoyer le fichier — l'API rend une clé
 curl -s -X POST "$GRAAL_API/libraries" \

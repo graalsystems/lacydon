@@ -11,6 +11,10 @@ GET /roles	200 leak	catalog of roles: a member sees what a role grants (no assig
 GET /roles/{roleId}	200 leak	same
 GET /prices/{priceId}	200 leak	price list, same as below (masked by a 500 until 2026-10-05)
 GET /prices	200 leak	price list read by members' cost estimates (CostManager); OPEN by Vincent's decision of 2026-10-05 (same list for all customers); to be closed — estimate computed server side — the day prices are negotiated per customer
+GET /libraries	400 past the permission check	open BY DESIGN: the shared shelf of the organization, shown to every member (harness tenant without storage: 400)
+GET /libraries/{libraryId}	400 past the permission check	same
+GET /libraries/{libraryId}?metadata	400 past the permission check	same
+GET /capacity	400 past the permission check	open BY DESIGN: totals (CPU, memory, nodes, zones), no name (harness tenant without infrastructure: 400)
 # — DEBTS (2026-10-05), to be fixed in a later lot, by severity:
 #   HIGH (closed on 2026-10-05): the map of the tenant's permissions; MEDIUM: service accounts and the
 #   configuration of identity providers, usages (closed on 2026-10-05); LOW: other users' DAG
