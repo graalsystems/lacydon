@@ -3,12 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The top bar on a phone (390 px): the breadcrumb folds its first steps and truncates the last one,
- * search and agents become icons, and nothing overlaps, leaves the screen or scrolls sideways.
- * The boxes are measured, on routes of different depths.
+ * The top bar at every width, sidebar open and closed: one row, nothing overlaps, leaves the screen or
+ * scrolls sideways; the folded steps are behind the "…" menu. The boxes are measured, on routes of
+ * different depths. On a phone, the page title keeps the whole width and the tabs scroll.
  *
- * `GRAAL_SHOTS=<dir>` also writes screenshots at 390, 768 and 1280 px (never to git): the bar alone,
- * to compare the wide widths before and after a change, and the whole page, to look at.
+ * `GRAAL_SHOTS=<dir>` also writes screenshots (never to git): the bar alone and the whole page, to compare
+ * before and after a change, and both themes on a few routes, to look at.
  */
 const SHOTS = process.env['GRAAL_SHOTS'];
 const TENANT = 'energie-demo';
@@ -22,17 +22,33 @@ const ROUTES = [
   { name: 'table', path: TABLE },
   // No such table: the path comes from the address, which is all this needs.
   { name: 'long-name', path: `${TABLE}_by_region_and_month_backfill`, cut: true },
+  { name: 'job-detail', path: `${PROJECT}/jobs/job_8f2c` },
   { name: 'field', path: `${TABLE}/tmoy` },
   { name: 'job-run', path: `${PROJECT}/jobs/job_8f2c/runs/run_01J8Z6K4Q2` },
   { name: 'project-settings', path: `/${TENANT}/projects/prj_bac_a_sable/settings` },
   { name: 'preferences', path: `/${TENANT}/preferences` },
 ];
 
+/** Other pages with a header, only photographed: the header is a shared pattern. */
+const MORE_PAGES = [
+  { name: 'catalog', path: `/${TENANT}/catalog` },
+  { name: 'catalog-layer', path: `/${TENANT}/catalog/curated` },
+  { name: 'connections', path: `${PROJECT}/connections` },
+  { name: 'workflows', path: `${PROJECT}/workflows` },
+  { name: 'glossary', path: `/${TENANT}/glossary` },
+  { name: 'members', path: `/${TENANT}/members` },
+  { name: 'runtimes', path: `/${TENANT}/runtimes` },
+];
+
+const WIDTHS = [390, 768, 1024, 1280];
+const LOOKED_AT = ['project-home', 'table', 'long-name', 'job-run', 'project-settings'];
+
 async function signIn(page: Page, path: string) {
   await page.goto(`/login?returnTo=${encodeURIComponent(path)}`);
   await page.getByLabel(/^(Organisation|Organization)$/u).fill(TENANT);
   await page.getByRole('button', { name: /^(Continuer|Continue)$/u }).click();
-  await page.waitForURL((url) => url.pathname === path);
+  // A path may carry a query (`?tab=`).
+  await page.waitForURL((url) => url.pathname === path.split('?')[0]);
   await expect(bar(page)).toBeVisible();
 }
 
@@ -91,66 +107,190 @@ function lastStep(page: Page) {
     .last();
 }
 
+const hiddenSteps = (page: Page) =>
+  bar(page).getByRole('button', { name: /Afficher les étapes masquées|Show the hidden steps/u });
+
+/** Opens or closes the sidebar (not on a phone, where it is a sheet over the page). */
+async function sidebar(page: Page, open: boolean) {
+  const panel = page.locator('[data-slot="sidebar"][data-state]');
+  if ((await panel.getAttribute('data-state')) !== (open ? 'expanded' : 'collapsed'))
+    await bar(page).locator('[data-slot="sidebar-trigger"]').click();
+  await expect(panel).toHaveAttribute('data-state', open ? 'expanded' : 'collapsed');
+  await page.mouse.move(0, 843);
+  await page.waitForTimeout(250);
+}
+
 test.beforeAll(() => {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 });
 
 for (const route of ROUTES) {
-  test(`${route.name}: the bar holds at 390 px`, async ({ page }) => {
+  test(`${route.name}: the bar holds at every width`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signIn(page, route.path);
     await settle(page);
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${route.name}-390.png` });
-
-    expect(await defects(page)).toEqual([]);
-    for (const label of [
-      'Changer d’organisation',
-      'Rechercher…',
-      'Agents',
-      'Notifications',
-      'Menu utilisateur',
-    ]) {
+    const wrong: string[] = [];
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const open of width < 768 ? [true] : [true, false]) {
+        if (width >= 768) await sidebar(page, open);
+        else await page.waitForTimeout(250);
+        const where = `${width}${open ? '' : ' closed'}`;
+        wrong.push(...(await defects(page)).map((defect) => `${where}: ${defect}`));
+        // Readable: whole, or cut no shorter than a few characters and whole in the "…" menu.
+        const { shown, whole } = await lastStep(page).evaluate((element) => ({
+          shown: element.clientWidth || element.getBoundingClientRect().width,
+          whole: element.scrollWidth,
+        }));
+        if (shown < Math.min(whole, 64)) wrong.push(`${where}: last step ${shown}px of ${whole}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    for (const label of ['Changer d’organisation', 'Rechercher…', 'Agents', 'Notifications']) {
       await expect(bar(page).getByRole('button', { name: new RegExp(label, 'u') })).toBeVisible();
     }
-    const last = lastStep(page);
-    await expect(last).toBeVisible();
-    // Readable: whole, or cut no shorter than a few characters.
-    const { width, whole } = await last.evaluate((element) => ({
-      width: element.clientWidth || element.getBoundingClientRect().width,
-      whole: element.scrollWidth,
-    }));
-    expect(width).toBeGreaterThanOrEqual(Math.min(whole, 64));
-    // Truncated: the whole text is one hover away.
-    await last.hover();
-    const { cut, title, text } = await last.evaluate((element) => ({
-      cut: element.scrollWidth > element.clientWidth,
-      title: element.getAttribute('title'),
-      text: element.textContent,
-    }));
-    if ('cut' in route) expect(cut).toBe(true);
-    if (cut) expect(title).toBe(text);
   });
 
-  test(`${route.name}: wide screens`, async ({ page }) => {
+  test(`${route.name}: screenshots`, async ({ page }) => {
     test.skip(!SHOTS, 'screenshots only');
-    for (const width of [768, 1280]) {
+    await photograph(page, route);
+    if (!LOOKED_AT.includes(route.name)) return;
+    await page.evaluate(() => localStorage.setItem('graal.theme', JSON.stringify({ mode: 'light' })));
+    await page.reload();
+    for (const width of [390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      if (width === 768) await signIn(page, route.path);
       await settle(page);
-      await page.mouse.move(0, 843);
-      await bar(page).screenshot({ path: `${SHOTS}/${route.name}-bar-${width}.png` });
-      await page.screenshot({ path: `${SHOTS}/${route.name}-${width}.png` });
+      await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
+      await page.screenshot({ path: `${SHOTS}/${route.name}-${width}-light.png` });
     }
   });
 }
 
+for (const route of MORE_PAGES) {
+  test(`${route.name}: screenshots`, async ({ page }) => {
+    test.skip(!SHOTS, 'screenshots only');
+    await photograph(page, route);
+  });
+}
+
+async function photograph(page: Page, route: { name: string; path: string }) {
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await signIn(page, route.path);
+  for (const width of [390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await settle(page);
+    await page.mouse.move(0, 843);
+    await bar(page).screenshot({ path: `${SHOTS}/${route.name}-bar-${width}.png` });
+    await page.screenshot({ path: `${SHOTS}/${route.name}-${width}.png` });
+  }
+}
+
+test('the folded steps are a menu away, by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await signIn(page, `${TABLE}/tmoy`);
+  await hiddenSteps(page).focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Catalogue',
+    'curated',
+    'energie_demo',
+    'conso_temperature',
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(hiddenSteps(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await menu.getByRole('menuitem', { name: 'energie_demo' }).click();
+  await page.waitForURL((url) => url.pathname === `/${TENANT}/catalog/curated/energie_demo`);
+});
+
+test('a cut last step is whole in the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, `${TABLE}_by_region_and_month_backfill`);
+  await hiddenSteps(page).click();
+  const last = page.getByRole('menuitem').last();
+  await expect(last).toHaveText('conso_temperature_by_region_and_month_backfill');
+  await expect(last).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('a run leads back to its job from the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, `${PROJECT}/jobs/job_8f2c/runs/run_01J8Z6K4Q2`);
+  await hiddenSteps(page).click();
+  const items = page.getByRole('menuitem');
+  await expect(items.nth(0)).toHaveAttribute('href', `${PROJECT}/jobs`);
+  await expect(items.nth(1)).toHaveAttribute('href', `${PROJECT}/jobs/job_8f2c`);
+});
+
+test('on a narrow screen the page title has its whole width', async ({ page }) => {
+  for (const [width, path] of [
+    [390, PROJECT],
+    [390, `${PROJECT}/jobs/job_8f2c/runs/run_01J8Z6K4Q2`],
+    [768, PROJECT],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await signIn(page, path);
+    // The page's own header comes first; a section of the project overview has another.
+    const title = page.getByRole('heading', { level: 1 }).first();
+    await expect(title).toBeVisible();
+    await settle(page);
+    const { cut, lines } = await title.evaluate((element) => ({
+      cut: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight + 1,
+      lines: element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    expect(cut).toBe(false);
+    expect(lines).toBeLessThanOrEqual(2.1);
+  }
+});
+
+/** Is the active tab inside its list, and does the list say what it hides. */
+function tabs(page: Page) {
+  return page
+    .locator('main [data-slot="tabs-list"]')
+    .first()
+    .evaluate((list) => {
+      const frame = list.getBoundingClientRect();
+      const active = list.querySelector('[data-state="active"]')!.getBoundingClientRect();
+      return {
+        inView: active.left >= frame.left - 0.5 && active.right <= frame.right + 0.5,
+        onScreen: frame.right <= window.innerWidth + 0.5,
+        overflow: list.hasAttribute('data-overflow'),
+        left: list.hasAttribute('data-more-left'),
+        right: list.hasAttribute('data-more-right'),
+      };
+    });
+}
+
+test('tabs that do not fit scroll, show it, and keep the active one in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, `${PROJECT}/jobs/job_8f2c`);
+  // Loaded on its last tab: signing in keeps the path alone.
+  await page.goto(`${PROJECT}/jobs/job_8f2c?tab=permissions`);
+  await expect(page.getByRole('tab', { selected: true })).toBeVisible();
+  await expect.poll(() => tabs(page)).toMatchObject({ inView: true, onScreen: true, left: true });
+  await page.getByRole('tab', { selected: true }).focus();
+  // The keyboard walks the tabs as before, and the list follows. One tab at a time: the address holds
+  // the active one.
+  for (const name of ['Notifications', 'Coûts', 'Backfills', 'Runs', 'Définition']) {
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name, selected: true })).toBeFocused();
+    await expect.poll(() => tabs(page)).toMatchObject({ inView: true });
+  }
+  await expect.poll(() => tabs(page)).toMatchObject({ inView: true, right: true });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/tabs-390.png` });
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect.poll(() => tabs(page)).toMatchObject({ overflow: false, left: false, right: false });
+});
+
 test('the icon buttons are named in English too', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('graal.lang', 'en'));
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, `${PROJECT}/jobs`);
+  await signIn(page, `${PROJECT}/jobs/job_8f2c`);
   for (const label of [
     'Switch organization',
     'Switch project',
+    'Show the hidden steps',
     'Search',
     'Agents',
     'Notifications',
