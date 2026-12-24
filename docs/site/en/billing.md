@@ -1,26 +1,27 @@
 ---
 title: Billing and pricing
-description: The two billing modes (per-minute SaaS, per-vCPU subscription on your premises), the exact calculation, costs and utilization rate in the console, the monthly invoice and internal rebilling.
+description: The two billing modes (annual license on your premises, usage billed per minute by an operator), the exact calculation, costs and utilization rate in the console, the monthly invoice and internal rebilling.
 ---
 
 graal counts what your workloads **reserve** on the cluster: an instance type, for a number of
 minutes. The same measurement engine serves two billing models, chosen by a deployment setting.
-Public prices and the calculators are on the [Pricing](/en/pricing) page; this page explains what is
+Public prices and the calculator are on the [Pricing](/en/pricing) page; this page explains what is
 counted and how.
+
+The vendor sells graal as a license, for an installation on your side. There is no SaaS offer.
 
 ## The two modes
 
 The setting is called `graal.billing.mode` (variable `GRAAL_BILLING_MODE`, chart value
 `billing.mode`).
 
-| Mode                    | For whom                                     | What is billed                                                                                                                         |
-| ----------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `saas`                  | graal.systems, operated by the vendor        | **Usage**, per minute, at the vendor's price list. One invoice per month and per tenant                                                |
-| `self-hosted` (default) | An installation on your side or at your host | **An annual per-vCPU subscription**, billed outside the product. The engine serves **internal rebilling**: you set your own price grid |
+| Mode                    | For whom                                       | What is billed                                                                                                                                          |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `self-hosted` (default) | An installation on your side or at your host   | **An annual license**, at a flat price per vCPU size, billed outside the product. The engine serves **internal rebilling**: you set your own price grid |
+| `saas`                  | An operator that hosts graal for other tenants | **Usage**, per minute, at the operator's price grid. One invoice per month and per tenant                                                               |
 
-In `self-hosted`, the vendor's invoice writes (issuing, sending, online payment) answer **501
-`feature_disabled`**: an installation built from the open image never issues an invoice in the
-vendor's name, even if a price grid is set on it.
+In `self-hosted`, the invoice writes (issuing, sending, online payment) answer **501
+`feature_disabled`**: the installation never issues an invoice, even if a price grid is set on it.
 
 ## What is counted
 
@@ -53,17 +54,10 @@ For each instance type the grid stores a **monthly price**: `price per minute ×
 Example: General G2 (4 vCPU, 16 GB) stores €190.08; 190.08 ÷ 43,200 = €0.0044 per minute; one hour
 costs 60 × 0.0044 = €0.264.
 
-The SaaS price list (20 instance types) is published on the
-[Pricing](/en/pricing#saas) page: the site reads the very file that operators set on the platform.
+## License pricing
 
-## Per-vCPU subscription pricing
-
-On an installation, pricing is **tiered by band**: each vCPU is billed at the price of its band, so
-the total never decreases when you add a vCPU. vCPU 1 to 64 are €290 excl. VAT per vCPU per year
-(Essential); vCPU 65 to 256 are €190 (Enterprise). Example: 128 vCPU = 64 × 290 + 64 × 190 = €30,720
-excl. VAT per year. Above 256 vCPU, or for a Sovereign plan: on quote. The 3-year commitment (−15%)
-and 24×7 support (+25%) apply to the total: 30,720 × 0.85 × 1.25 = €32,640. The calculator shows the
-average price per vCPU, with the band breakdown under the total.
+The license is a flat annual price that depends on the size of the installation, in vCPU. Users are
+unlimited. The sizes, prices and discounts are on the [Pricing](/en/pricing) page, with a calculator.
 
 ## Costs in the console
 
@@ -78,7 +72,7 @@ to the amount; it is not part of it. The same figures are available to an agent 
 
 - One invoice per month and per tenant, issued automatically once the month is closed, in addition
   to the manual request.
-- **Numbering is continuous, per calendar year**: a single sequence for the vendor (not one per
+- **Numbering is continuous, per calendar year**: a single sequence for the operator (not one per
   tenant), `GS-2026-0001`, `GS-2026-0002`…, restarting at `0001` every 1 January. The number is
   drawn at issue time, in the same transaction as the invoice: two invoices issued at the same time
   never share a number, and a failed issue leaves no gap.
@@ -98,18 +92,18 @@ administrator. It shows:
 - the **CPU quota** of the execution space, read from the `ResourceQuota` of its namespace;
 - the **peak of vCPU actually allocated** over the period, computed from instance usage.
 
-The vCPU counted by the subscription is that quota: you set it yourself, it is capped and
-verifiable. Users and agents are unlimited.
+The vCPU counted by the license is that quota: you set it yourself, it is capped and
+verifiable. Users are unlimited.
 
 ## Internal rebilling
 
 The platform administrator sets **their own price grid** (`POST /prices`). The
 platform then computes, with the same engine, costs per project, job, workflow and workspace, and
-exports them for your departments and teams. It is included in the subscription.
+exports them for your departments and teams. This feature is open source, like the rest of the platform.
 
 ## For operators
 
-The graal.systems SaaS price list is versioned in `dev/billing/saas-price-grid.csv`. The
+An example price grid (20 instance types) is versioned in `dev/billing/saas-price-grid.csv`. The
 `price_per_minute` column is authoritative; `amount` is the stored monthly price, equal to
 `price_per_minute × 43,200`. The `dev/billing/set-price-grid.sh` script sets it on a platform through
 the API:

@@ -1,26 +1,27 @@
 ---
 title: Facturation et tarifs
-description: Les deux modes de facturation (SaaS à la minute, abonnement au vCPU chez vous), le calcul exact, les coûts et le taux d'utilisation dans la console, la facture mensuelle et la refacturation interne.
+description: Les deux modes de facturation (licence annuelle chez vous, usage facturé à la minute par un opérateur), le calcul exact, les coûts et le taux d'utilisation dans la console, la facture mensuelle et la refacturation interne.
 ---
 
 graal compte ce que vos traitements **réservent** sur le cluster : un type d'instance, pendant un
 certain nombre de minutes. Ce même moteur de mesure sert deux modèles de facturation, choisis par un
-réglage de déploiement. Les prix publics et les calculatrices sont sur la page
+réglage de déploiement. Les prix publics et la calculatrice sont sur la page
 [Tarifs](/pricing) ; cette page explique ce qui est compté et comment.
+
+L'éditeur vend graal sous licence, pour une installation chez vous. Il n'y a pas d'offre SaaS.
 
 ## Les deux modes
 
 Le réglage s'appelle `graal.billing.mode` (variable `GRAAL_BILLING_MODE`, valeur du chart
 `billing.mode`).
 
-| Mode                   | Pour qui                                           | Ce qui est facturé                                                                                                                        |
-| ---------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `saas`                 | graal.systems, opéré par l'éditeur                 | **L'usage**, à la minute, à la grille de l'éditeur. Une facture par mois et par locataire                                                 |
-| `self-hosted` (défaut) | Une installation chez vous ou chez votre hébergeur | **Un abonnement annuel au vCPU**, facturé hors du produit. Le moteur sert à la **refacturation interne** : vous posez votre propre grille |
+| Mode                   | Pour qui                                                | Ce qui est facturé                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `self-hosted` (défaut) | Une installation chez vous ou chez votre hébergeur      | **Une licence annuelle**, au forfait par taille en vCPU, facturée hors du produit. Le moteur sert à la **refacturation interne** : vous posez votre propre grille |
+| `saas`                 | Un opérateur qui héberge graal pour d'autres locataires | **L'usage**, à la minute, à la grille de l'opérateur. Une facture par mois et par locataire                                                                       |
 
-En `self-hosted`, les écritures de factures de l'éditeur (émission, envoi, paiement en ligne)
-répondent **501 `feature_disabled`** : une installation tirée de l'image ouverte n'émet jamais de
-facture au nom de l'éditeur, même si une grille de prix y est posée.
+En `self-hosted`, les écritures de factures (émission, envoi, paiement en ligne) répondent **501
+`feature_disabled`** : l'installation n'émet jamais de facture, même si une grille de prix y est posée.
 
 ## Ce qui est compté
 
@@ -53,19 +54,11 @@ La grille stocke pour chaque type d'instance un **prix mensuel** : `prix par min
 exact. Exemple : General G2 (4 vCPU, 16 Go) stocke 190,08 € ; 190,08 ÷ 43 200 = 0,0044 € par minute ;
 une heure coûte 60 × 0,0044 = 0,264 €.
 
-La grille SaaS (20 types d'instance) est
-publiée sur la page [Tarifs](/pricing#saas) : le site la lit dans le fichier même que les opérateurs
-posent sur la plateforme.
+## Le prix de la licence
 
-## Le prix de l'abonnement au vCPU
-
-En installation, le prix est **dégressif par tranches** : chaque vCPU est facturé au prix de sa
-tranche, donc le total ne baisse jamais quand on ajoute un vCPU. Les vCPU 1 à 64 sont à 290 € HT par
-vCPU et par an (offre Essentiel) ; les vCPU 65 à 256 sont à 190 € (offre Entreprise). Exemple :
-128 vCPU = 64 × 290 + 64 × 190 = 30 720 € HT par an. Au-delà de 256 vCPU, ou pour une offre
-Souverain : sur devis. L'engagement sur 3 ans (−15 %) et le support 24×7 (+25 %) s'appliquent au
-total : 30 720 × 0,85 × 1,25 = 32 640 €. Le prix affiché par la calculatrice est le prix moyen par
-vCPU, avec le détail des tranches sous le total.
+La licence est un forfait annuel, qui dépend de la taille de l'installation en vCPU. Les utilisateurs
+sont illimités. Les tailles, les prix et les remises sont sur la page [Tarifs](/pricing), avec une
+calculatrice.
 
 ## Les coûts dans la console
 
@@ -80,7 +73,7 @@ agent par l'outil MCP `get_costs_by_project`.
 
 - Une facture par mois et par locataire, émise automatiquement une fois le mois clos, en plus de la
   demande manuelle.
-- La **numérotation est continue, par année civile** : une seule séquence pour l'éditeur (pas une par
+- La **numérotation est continue, par année civile** : une seule séquence pour l'opérateur (pas une par
   locataire), `GS-2026-0001`, `GS-2026-0002`…, qui repart à `0001` chaque 1er janvier. Le numéro est
   tiré au moment de l'émission, dans la même transaction que la facture : deux factures émises en même
   temps n'ont jamais le même numéro, et une émission qui échoue ne laisse pas de trou.
@@ -100,17 +93,17 @@ plateforme. Elle montre :
 - le **quota CPU** de l'espace d'exécution, lu dans le `ResourceQuota` de son namespace ;
 - le **pic de vCPU réellement alloués** sur la période, calculé à partir des usages d'instance.
 
-Le vCPU compté par l'abonnement est ce quota : vous le fixez vous-même, il est plafonné et
-vérifiable. Utilisateurs et agents sont illimités.
+Le vCPU compté par la licence est ce quota : vous le fixez vous-même, il est plafonné et
+vérifiable. Les utilisateurs sont illimités.
 
 ## La refacturation interne
 
 L'administrateur de la plateforme pose **sa propre grille de prix** (`POST /prices`). La plateforme calcule alors, avec le même moteur, les coûts par projet, job, workflow et
-espace, et les exporte pour vos directions et vos équipes. Elle est incluse dans l'abonnement.
+espace, et les exporte pour vos directions et vos équipes. Cette fonction est open source, comme le reste de la plateforme.
 
 ## Pour les opérateurs
 
-La grille SaaS de graal.systems est versionnée dans `dev/billing/saas-price-grid.csv`. La colonne
+Un exemple de grille (20 types d'instance) est versionné dans `dev/billing/saas-price-grid.csv`. La colonne
 `price_per_minute` fait foi ; `amount` est le prix mensuel stocké, égal à `price_per_minute × 43 200`.
 Le script `dev/billing/set-price-grid.sh` la pose sur une plateforme par l'API :
 
