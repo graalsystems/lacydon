@@ -115,8 +115,10 @@ test.describe('tokens and agents', () => {
     await signIn(page, `/${TENANT}/tokens`);
     const list = page.getByTestId('tokens-list');
     await expect(list.getByRole('row', { name: /agent-mcp/u })).toContainText('Agent');
-    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('API personnel');
-    await expect(list.getByRole('row', { name: /camille-workstation/u })).toContainText('vos droits');
+    const personal = list.getByRole('row', { name: /camille-workstation/u });
+    await expect(personal).toContainText('API personnel');
+    // Its own roles are counted, like those of an agent: it never borrows its creator's.
+    await expect(personal.getByRole('cell').nth(3)).toHaveText('0');
     await noLeak(page);
     await shoot(page, 'l4-tokens');
     expect(errors).toEqual([]);
