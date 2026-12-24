@@ -6,15 +6,13 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { deleteRole, type ContractAssignmentRow, type ContractRole } from '@/api/contract';
-import { assignmentsQuery, projectsQuery, queryKeys, rolePermissionsQuery, roleQuery } from '@/api/queries';
+import { assignmentsQuery, projectsQuery, queryKeys, roleQuery } from '@/api/queries';
 import {
   asPage,
   Can,
-  classifyError,
   errorDetail,
   ResourceDetailPage,
   ResourceListPage,
-  ResourceState,
   type DetailTab,
   type ListColumn,
 } from '@/components/patterns';
@@ -24,6 +22,7 @@ import { formatRelative } from '@/lib/format';
 import { ConfirmDialog } from './confirm-dialog';
 import { PrincipalCell, principalName, ResourceCell } from './principals';
 import { RevokeButton } from './revoke-button';
+import { RolePermissions } from './role-permissions';
 import type { RoleTab } from './role-tabs';
 import { isRoleTab } from './role-tabs';
 
@@ -155,7 +154,6 @@ function SummaryTab({
   type: 'internal' | 'custom';
 }) {
   const { t, i18n } = useTranslation();
-  const permissions = useQuery(rolePermissionsQuery(tenantId, roleId));
   const now = new Date();
 
   return (
@@ -179,31 +177,11 @@ function SummaryTab({
         </Row>
       </dl>
 
-      <section className="space-y-3" data-testid="role-permissions">
-        <div>
-          <h3 className="text-sm font-medium text-foreground">{t('security.roles.detail.permissions')}</h3>
-          <p className="text-2xs text-muted-foreground">{t('security.roles.detail.permissionsHint')}</p>
-        </div>
-        {permissions.isPending ? (
-          <ResourceState kind="loading" rows={2} />
-        ) : permissions.error ? (
-          <ResourceState kind={classifyError(permissions.error)} />
-        ) : (permissions.data ?? []).length === 0 ? (
-          <ResourceState kind="empty" description={t('security.roles.detail.noPermissions')} />
-        ) : (
-          <ul className="flex flex-wrap gap-1.5">
-            {(permissions.data ?? []).map((permission) => (
-              <li
-                key={permission}
-                className="rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs text-foreground"
-                data-permission={permission}
-              >
-                {permission}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <RolePermissions
+        tenantId={tenantId}
+        roleId={roleId}
+        editable={role !== undefined && type === 'custom'}
+      />
     </div>
   );
 }

@@ -196,12 +196,12 @@ test.describe('tokens and agents', () => {
     expect(resources).toEqual([]);
   });
 
-  test('personal API token: acts with its creator’s permissions, no Permissions tab', async ({ page }) => {
+  test('personal API token: its own rights only, with a Permissions tab', async ({ page }) => {
     const { errors, resources } = watchConsole(page);
     await signIn(page, `/${TENANT}/tokens/api/app_desk_camille`);
     await expect(page.getByTestId('token-summary')).toContainText('Camille Martin');
-    await expect(page.getByTestId('tab-rights')).toHaveCount(0);
-    await expect(page.getByTestId('token-detail')).toContainText('il agit avec vos propres droits');
+    await expect(page.getByTestId('token-detail')).toContainText('Il n’hérite pas des vôtres');
+    await expect(page.getByTestId('tab-rights')).toBeVisible();
     await noLeak(page);
     await shoot(page, 'l4-token-api');
     expect(errors).toEqual([]);

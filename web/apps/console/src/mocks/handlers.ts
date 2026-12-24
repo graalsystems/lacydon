@@ -354,6 +354,21 @@ export function handlers() {
       return HttpResponse.json(db.rolePermissions(roleId));
     }),
 
+    http.put(route('/roles/:roleId/permissions'), async ({ params, request }) => {
+      const role = db.role(String(params['roleId']));
+      if (!role) return notFound('role_not_found', 'Unknown role.');
+      if (role.type !== 'custom') {
+        return HttpResponse.json(
+          { code: 'ROLE_READ_ONLY', message: 'Built-in role' },
+          { status: 400, headers: MEDIA('error') },
+        );
+      }
+      const permissions = (await request.json()) as string[];
+      return HttpResponse.json(db.setRolePermissions(String(params['roleId']), permissions));
+    }),
+
+    http.get(route('/permissions/catalog'), () => HttpResponse.json(db.permissionCatalogue())),
+
     http.get(route('/roles/:roleId'), ({ params }) => {
       const role = db.role(String(params['roleId']));
       if (!role) return notFound('role_not_found', 'Unknown role.');
@@ -374,7 +389,11 @@ export function handlers() {
         // The backend does not find the route without the exact media type: we reproduce the 404.
         return notFound('not_found', 'Unknown route (expected Content-Type: role+json).');
       }
-      const input = (await request.json()) as { name?: string; description?: string };
+      const input = (await request.json()) as {
+        name?: string;
+        description?: string;
+        permissions?: string[];
+      };
       if (!input?.name) {
         return HttpResponse.json(
           { code: 'invalid_role', message: 'Invalid role', reason: 'The name is required.' },
@@ -393,7 +412,11 @@ export function handlers() {
         );
       }
       return HttpResponse.json(
-        db.createRole({ name: input.name, ...(input.description ? { description: input.description } : {}) }),
+        db.createRole({
+          name: input.name,
+          ...(input.description ? { description: input.description } : {}),
+          ...(input.permissions ? { permissions: input.permissions } : {}),
+        }),
         { status: 201, headers: MEDIA('role') },
       );
     }),
