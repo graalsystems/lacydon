@@ -14,7 +14,7 @@
   "permanentLockout": false,
   "internationalizationEnabled": true,
   "supportedLocales": ["fr", "en"],
-  "defaultLocale": "fr",
+  "defaultLocale": "en",
   "eventsEnabled": true,
   "eventsExpiration": 604800,
   "eventsListeners": ["jboss-logging"],

@@ -162,6 +162,16 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+  '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+  '@graalsystems/outputs': file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz
+  '@graalsystems/react': file:vendor/graalsystems/graalsystems-react-0.3.2.tgz
+  '@graalsystems/tailwind': file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz
+  '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+  '@graalsystems/themes': file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz
+  '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
+
 importers:
 
   .:
@@ -170,8 +180,8 @@ importers:
         specifier: 9.39.5
         version: 9.39.5
       '@graalsystems/outputs':
-        specifier: 0.1.0
-        version: 0.1.0(svgo@4.1.0)(typescript@6.0.3)
+        specifier: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz(svgo@4.1.0)(typescript@6.0.3)
       eslint:
         specifier: 9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -224,26 +234,26 @@ importers:
         specifier: workspace:*
         version: link:../../packages/api
       '@graalsystems/brand':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: file:../../vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
       '@graalsystems/fonts':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: file:../../vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
       '@graalsystems/react':
-        specifier: 0.1.0
-        version: 0.1.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: file:../../vendor/graalsystems/graalsystems-react-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-react-0.3.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@graalsystems/tailwind':
-        specifier: 0.1.0
-        version: 0.1.0(tailwindcss@4.3.3)
+        specifier: file:../../vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz(tailwindcss@4.3.3)
       '@graalsystems/theme':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: file:../../vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
       '@graalsystems/themes':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: file:../../vendor/graalsystems/graalsystems-themes-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz
       '@graalsystems/tokens':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: file:../../vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
+        version: file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       '@tanstack/react-query':
         specifier: 5.103.2
         version: 5.103.2(react@19.3.0)
@@ -879,36 +889,44 @@ packages:
   '@fontsource-variable/geist@5.3.0':
     resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
 
-  '@graalsystems/brand@0.1.0':
-    resolution: {integrity: sha512-WefiO3OJddSBR5wNCM9W9LRzQzGNUhdwI0GMAcVZWURIhTT6e5mZ5WJhZ+wU/jBhE9nxst+8s4JSqaBR5RGHfw==}
+  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz':
+    resolution: {integrity: sha512-5mQ6P6AaXqOu3h7Mn5kUrfYSVzo5HMoeEDcM/TLqHQflNANysbprmtQKfmQ1somY2yOazExTJqMQ3ZX2vPa86g==, tarball: file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/fonts@0.1.0':
-    resolution: {integrity: sha512-R1Tg5Uti1+rM/VVga3ib8K5OEzfcZliWIn0/8Yn0dxqC19rADer+Q72blXx/ZkhJeTKvWRZmzG+LB2fsIbr0fg==}
+  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz':
+    resolution: {integrity: sha512-xEClwvCMiz1LmRqypmYHVvPo7jQD13oR6BO9ms9VY6mnyPb4coSMqca0E/5uWwJO2O8dYZyx8w+EuiLPvJptjQ==, tarball: file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/outputs@0.1.0':
-    resolution: {integrity: sha512-N37odQt5Rzh1mSSWVhILMpSfmCUwxQTFpfywtDk/waBr/808zMI71pcahZd8P5JNk3O/7Bz+wvhkX9LZGO/SxA==}
+  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz':
+    resolution: {integrity: sha512-ZsO+JqctV2Y6etcMl6LuGFzgiEHiyBD0P6weyfK99JtKxPFbvGQfxBMQrOqryiPtk7jXZgH8DL/02giv1ufXTQ==, tarball: file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz}
+    version: 0.3.2
     hasBin: true
 
-  '@graalsystems/react@0.1.0':
-    resolution: {integrity: sha512-keoqgKXcH+pUExdfS9Px45IBJXWyyKw+s1kfjGXUnmmbAYlSAsl1tftA1aHMBMRbm3pUhWINLv4VDljVm6VpFQ==}
+  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.2.tgz':
+    resolution: {integrity: sha512-ZgVxblt8qg/UAXylU2A8mnc4FYJbnS7a3oX/HfAWf3TK/gjiXFBOrV3YGW7JNDolrL+qblvTggq6vxlooLHgyw==, tarball: file:vendor/graalsystems/graalsystems-react-0.3.2.tgz}
+    version: 0.3.2
     peerDependencies:
       react: '>=19'
       react-dom: '>=19'
 
-  '@graalsystems/tailwind@0.1.0':
-    resolution: {integrity: sha512-3oD1igrT6Ozes/FcbDAExP/mUpVURYs7TETXawfwzljGJHDPR5prkxpDW5UI7UZG995ih0Gz9JSxWbaLFdTJEA==}
+  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz':
+    resolution: {integrity: sha512-b5URBztDGNLlBezkrTOSzr0lDBH6gG1wDjLJlvlCGNeQl0QSLzLYlaCwoBp1n7CD03G8RS+OWWOafU1PVlmlBQ==, tarball: file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz}
+    version: 0.3.2
     peerDependencies:
       tailwindcss: '>=4.3.3'
 
-  '@graalsystems/theme@0.1.0':
-    resolution: {integrity: sha512-Gtmsw4Y7dWBxkoSvfynPfkY+TWHAmaCyzl1zXAXHf7bE/p4oFv7FB4yxDHbtD0qIrRJpsTrbvw/O8wdYiv/8EQ==}
+  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz':
+    resolution: {integrity: sha512-5cAlUH+ujjLharvoQs2gH2uw6C0IUFsl6bmxzn/VCHbbu/7NcXeeJ4Fc9oetynBjrxVF1U/vkF1rcN2WylbMJg==, tarball: file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz}
+    version: 0.3.2
     hasBin: true
 
-  '@graalsystems/themes@0.1.0':
-    resolution: {integrity: sha512-cn93x+CWjTlKm5kQpNTv1Panue+NNJ7pXj70cbUeH6Yki39PgSN/H3uAwULbYkFXeQ/xYs4/JKmiXqikNx88IQ==}
+  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz':
+    resolution: {integrity: sha512-O7x7W+waD0raqqmO1v9ZpGZahffOaY6gfoF6MRNrUI8Q+EZ9cr8JdjvGRtRtRqVcfC3pa7W9BwXMq9srpVgF6Q==, tarball: file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz}
+    version: 0.3.2
 
-  '@graalsystems/tokens@0.1.0':
-    resolution: {integrity: sha512-AqXbanJs6HSH/EUY46UO8ZQF90XXa7LGndezZD294l62c+oOLpAx7YOzkpNYabVmQ1+bHXO+Fy7nfMG5Difp9w==}
+  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz':
+    resolution: {integrity: sha512-YjhP+UQnxQsb+Omg1AUfX4UCilUMvn1YMS9XQLN/qKCBdUIZdH+yHhW5ezL40HmGi7KppW6Imq6nC4Ho1oo/ww==, tarball: file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz}
+    version: 0.3.2
 
   '@hono/node-server@2.1.1':
     resolution: {integrity: sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg==}
@@ -1913,36 +1931,42 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-arm64-musl@1.2.10':
     resolution: {integrity: sha512-8l9wP8O+wa8zD6iw6egSfzVtu7oZVfH3hlUsMM4MwbLMhxleqeoXbZzjddyK3YyNlwLhqznq3tF7PkNJ8T/V2w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@rolldown/binding-linux-ppc64-gnu@1.2.10':
     resolution: {integrity: sha512-SeXNKeQzA5kLhz/J0CH6ZP0/HJ3v1xm/0YbiYpE0kK7emfRC2OIGGIaE14xzkISEGv2aYuUSpiLiU5Gbq+OI0A==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-s390x-gnu@1.2.10':
     resolution: {integrity: sha512-mtht0nR+y8/hart4175Ll15w7lY8dg7CtQ+j2FDNTsDRspOWTK/2V3l0aj9sIj7XmvqxT8Yli/wq22e7feTTWg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-x64-gnu@1.2.10':
     resolution: {integrity: sha512-FSM94nGd55NYo48usCyM/nHfUKRnqc9+b0vJNuKV0oCCpIp/OGims7rO1Nv/DkFkt0S/s2rxsJ2kkS8J3HcpeA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-x64-musl@1.2.10':
     resolution: {integrity: sha512-C3YxNB16myRLs7o+B+6PnQ6jBsdIS4+AE4Ah8glVGhDpEv9AOvxhZ/1duAb4B0UGczEK/lBbccksd8VI+p6zfw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@rolldown/binding-openharmony-arm64@1.2.10':
     resolution: {integrity: sha512-571TlE/F1eeTjjdjYAMMMPs1Mfv3MtX6s3+ZKVU6HiUjZ5Njc6c/qzNy/8K3zALTZnaw3JQVYrHxvNfjm43KAg==}
@@ -2054,24 +2078,28 @@ packages:
     engines: {node: '>= 20'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@tailwindcss/oxide-linux-arm64-musl@4.3.3':
     resolution: {integrity: sha512-Md44bD6veX/PC5iyF8cDVnw4HBIANZepRZZ7a8DQOvkfo5WUBwcp6iAuCUz23u+4SUkhJlD3eL7hNdW8ezd/kA==}
     engines: {node: '>= 20'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@tailwindcss/oxide-linux-x64-gnu@4.3.3':
     resolution: {integrity: sha512-tx7us1muwOKAKWao2v/GaafFeQboE6aj88vC6ziN2NCGcRm8gWUhwjzg+YdVB1e4boAtdtma4L43onunI6NS4w==}
     engines: {node: '>= 20'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@tailwindcss/oxide-linux-x64-musl@4.3.3':
     resolution: {integrity: sha512-SJxX60smvHgasZoBy11dX6YRjXJFovwWBoedhbQPOBzgFWBHGB+TVPWB9BxzR7TTxU8FQZAI2AyiNCMzFm8Img==}
     engines: {node: '>= 20'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@tailwindcss/oxide-wasm32-wasi@4.3.3':
     resolution: {integrity: sha512-jx1+rPhY/5Ympkktd656HBWEBLxP7dH06losBLjjf5vgCODXvi9KhtftWcMIwTFIDqBr7cRnQkdLnAG+IOlGvQ==}
@@ -2239,9 +2267,6 @@ packages:
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
-
-  '@types/node@20.19.43':
-    resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
 
   '@types/node@24.13.6':
     resolution: {integrity: sha512-SGrw/h3KPFshy3OE6ZL53LMBG5vGQQ8/gIpiqz/kRZhPJ7HgwCEs8LBuNtWLa8dvGZVpSF7+Bf+c11HUrCb/yg==}
@@ -3692,48 +3717,56 @@ packages:
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-arm64-gnu@1.33.0:
     resolution: {integrity: sha512-j2v/itmy4HlNxlc6voKXYgBqNi0Ng2LShg4z7GufpEgs05P+2suBVyi9I6YHq5uoVFx9ETin3eCEhLVyXGQnKg==}
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-arm64-musl@1.32.0:
     resolution: {integrity: sha512-UpQkoenr4UJEzgVIYpI80lDFvRmPVg6oqboNHfoH4CQIfNA+HOrZ7Mo7KZP02dC6LjghPQJeBsvXhJod/wnIBg==}
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-linux-arm64-musl@1.33.0:
     resolution: {integrity: sha512-yiO5ROMuYQgXbC60yjZU5CYSFZGKXL0HFATXt9mHJn1+zW55oCtMI9NfcVhYLMFDL7gV7oBPon/EmMMGg2OvtQ==}
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-linux-x64-gnu@1.32.0:
     resolution: {integrity: sha512-V7Qr52IhZmdKPVr+Vtw8o+WLsQJYCTd8loIfpDaMRWGUZfBOYEJeyJIkqGIDMZPwPx24pUMfwSxxI8phr/MbOA==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-x64-gnu@1.33.0:
     resolution: {integrity: sha512-ar+Ju7LmcN0Jo4FpL4hpFybwNG9/3A/Br5KW2n2jyODg3MEZXaDYADdemoNS+BDNfMgKvylJLj4S5tyRActuAg==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-x64-musl@1.32.0:
     resolution: {integrity: sha512-bYcLp+Vb0awsiXg/80uCRezCYHNg1/l3mt0gzHnWV9XP1W5sKa5/TCdGWaR/zBM2PeF/HbsQv/j2URNOiVuxWg==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-linux-x64-musl@1.33.0:
     resolution: {integrity: sha512-RYiYbkokw0trfKqqzfF55lginwEPrD3OJDfTuJzFs1MK6iFnDenaz1fqLLtX4ITG3OktJQXOeTaw1awrBAlZPw==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-win32-arm64-msvc@1.32.0:
     resolution: {integrity: sha512-8SbC8BR40pS6baCM8sbtYDSwEVQd4JlFTOlaD3gWGHfThTcABnNDBda6eTZeqbofalIJhFx0qKzgHJmcPTnGdw==}
@@ -4882,9 +4915,6 @@ packages:
     resolution: {integrity: sha512-nWJ91DjeOkej/TA8pXQ3myruKpKEYgqvpw9lz4OPHj/NWFNluYrjbz9j01CJ8yKQd2g4jFoOkINCTW2I5LEEyw==}
     engines: {node: '>= 0.4'}
 
-  undici-types@6.21.0:
-    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
-
   undici-types@7.18.2:
     resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
 
@@ -5597,19 +5627,19 @@ snapshots:
 
   '@fontsource-variable/geist@5.3.0': {}
 
-  '@graalsystems/brand@0.1.0': {}
+  '@graalsystems/brand@file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz': {}
 
-  '@graalsystems/fonts@0.1.0':
+  '@graalsystems/fonts@file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz':
     dependencies:
       '@fontsource-variable/geist': 5.3.0
       '@fontsource-variable/geist-mono': 5.3.0
 
-  '@graalsystems/outputs@0.1.0(svgo@4.1.0)(typescript@6.0.3)':
+  '@graalsystems/outputs@file:vendor/graalsystems/graalsystems-outputs-0.3.2.tgz(svgo@4.1.0)(typescript@6.0.3)':
     dependencies:
-      '@graalsystems/brand': 0.1.0
-      '@graalsystems/fonts': 0.1.0
-      '@graalsystems/theme': 0.1.0
-      '@graalsystems/tokens': 0.1.0
+      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+      '@graalsystems/fonts': file:vendor/graalsystems/graalsystems-fonts-0.3.2.tgz
+      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       mjml: 5.4.1(svgo@4.1.0)(typescript@6.0.3)
     transitivePeerDependencies:
       - purgecss
@@ -5620,11 +5650,11 @@ snapshots:
       - typescript
       - uncss
 
-  '@graalsystems/react@0.1.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@graalsystems/react@file:vendor/graalsystems/graalsystems-react-0.3.2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
-      '@graalsystems/brand': 0.1.0
-      '@graalsystems/theme': 0.1.0
-      '@graalsystems/tokens': 0.1.0
+      '@graalsystems/brand': file:vendor/graalsystems/graalsystems-brand-0.3.2.tgz
+      '@graalsystems/theme': file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -5638,20 +5668,20 @@ snapshots:
       - '@types/react'
       - '@types/react-dom'
 
-  '@graalsystems/tailwind@0.1.0(tailwindcss@4.3.3)':
+  '@graalsystems/tailwind@file:vendor/graalsystems/graalsystems-tailwind-0.3.2.tgz(tailwindcss@4.3.3)':
     dependencies:
-      '@graalsystems/tokens': 0.1.0
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       tailwindcss: 4.3.3
 
-  '@graalsystems/theme@0.1.0':
+  '@graalsystems/theme@file:vendor/graalsystems/graalsystems-theme-0.3.2.tgz':
     dependencies:
-      '@graalsystems/tokens': 0.1.0
+      '@graalsystems/tokens': file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
 
-  '@graalsystems/themes@0.1.0': {}
+  '@graalsystems/themes@file:vendor/graalsystems/graalsystems-themes-0.3.2.tgz': {}
 
-  '@graalsystems/tokens@0.1.0': {}
+  '@graalsystems/tokens@file:vendor/graalsystems/graalsystems-tokens-0.3.2.tgz': {}
 
   '@hono/node-server@2.1.1(hono@4.13.9)':
     dependencies:
@@ -7036,10 +7066,6 @@ snapshots:
 
   '@types/json-schema@7.0.15': {}
 
-  '@types/node@20.19.43':
-    dependencies:
-      undici-types: 6.21.0
-
   '@types/node@24.13.6':
     dependencies:
       undici-types: 7.18.2
@@ -7056,7 +7082,7 @@ snapshots:
 
   '@types/set-cookie-parser@2.4.10':
     dependencies:
-      '@types/node': 20.19.43
+      '@types/node': 24.13.6
 
   '@types/statuses@2.0.6': {}
 
@@ -10248,8 +10274,6 @@ snapshots:
       has-bigints: 1.1.0
       has-symbols: 1.1.0
       which-boxed-primitive: 1.1.1
-
-  undici-types@6.21.0: {}
 
   undici-types@7.18.2: {}
 

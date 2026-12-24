@@ -61,7 +61,7 @@ describe('infrastructures of a managed database (ADR 0100)', () => {
         ...option,
         label: option.label.replace(/\s/gu, ' '),
       })),
-    ).toEqual([{ value: 'S_D2', label: 'S_D2 — 2 vCPU · 4 Go' }]);
+    ).toEqual([{ value: 'S_D2', label: 'S_D2 — 2 vCPU · 4 GB' }]);
     expect(catalog.selectable[1]?.instanceTypes.map((option) => option.value)).toEqual(['S_D2', 'S_D4']);
   });
 
