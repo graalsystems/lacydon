@@ -36,4 +36,7 @@ public interface TableMaintenanceInputPort {
 
     /** Cancels a maintenance that has not started; 409 once it runs or is over. */
     Mono<TableMaintenance> cancel(Tenant tenant, String table, String id);
+
+    /** Erases the queue and history of a deleted tenant: a reused tenant id must not inherit them. */
+    Mono<Void> forgetTenant(String tenantId);
 }

@@ -25,13 +25,13 @@ public interface IcebergMaintenanceStore {
 
     /** A request to work on. {@code done}: operations already finished by a previous worker. */
     record Job(String id, String tenantId, String table, List<TableMaintenance.Operation> operations,
-               Set<TableMaintenance.Operation> done, int retentionDays, Integer targetFileSizeMb, Instant requestedAt,
+               Set<TableMaintenance.Operation> done, int retentionDays, Integer mergeBelowMb, Instant requestedAt,
                boolean started, TableMaintenance.Measure before, int takeovers, String holder) {
     }
 
     /** Queues a request; empty if the table already has a queued or running one. */
     Mono<TableMaintenance> insert(String tenantId, String table, List<TableMaintenance.Operation> operations, int retentionDays,
-                                  Integer targetFileSizeMb, String requestedBy, Instant now);
+                                  Integer mergeBelowMb, String requestedBy, Instant now);
 
     Flux<TableMaintenance> latest(String tenantId, String table, int limit);
 
@@ -62,4 +62,10 @@ public interface IcebergMaintenanceStore {
     Mono<Void> succeed(Job job, Instant now, TableMaintenance.Measure after);
 
     Mono<Void> fail(Job job, Instant now, String error);
+
+    /** Deletes the requests finished before {@code finishedBefore}; a queued or running one is never deleted. */
+    Mono<Long> purgeFinished(Instant finishedBefore);
+
+    /** Deletes every request of a tenant, whatever its state (a worker on one of them loses it). */
+    Mono<Long> forgetTenant(String tenantId);
 }

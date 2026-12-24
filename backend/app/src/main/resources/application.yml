@@ -814,6 +814,8 @@ graal:
       concurrency: ${GRAAL_ICEBERG_MAINTENANCE_CONCURRENCY:4}
       # A request that never found a running engine fails after this long.
       engine-wait: ${GRAAL_ICEBERG_MAINTENANCE_ENGINE_WAIT:PT24H}
+      # Finished requests older than this are erased from the history (0: kept).
+      history-retention-days: ${GRAAL_ICEBERG_MAINTENANCE_HISTORY_RETENTION_DAYS:180}
     # ADR 0117 (#446): Polaris no longer purges (its purge exhausted Polaris's single S3 pool, all
     # tenants in 500). graal-api drops the table without purge, then erases its files: one table at a time
     # per tenant, one S3 request at a time per replica, capped rate, S3 client dedicated to the purge.

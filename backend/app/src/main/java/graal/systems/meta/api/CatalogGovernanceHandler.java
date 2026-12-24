@@ -193,7 +193,7 @@ public class CatalogGovernanceHandler {
         }
         List<String> operations = new ArrayList<>();
         json.path("operations").forEach(o -> operations.add(o.asString("")));
-        return new TableMaintenance.Request(operations, integer(json.get("retention_days")), integer(json.get("target_file_size_mb")));
+        return new TableMaintenance.Request(operations, integer(json.get("retention_days")), integer(json.get("merge_below_mb")));
     }
 
     private static Integer integer(JsonNode value) {

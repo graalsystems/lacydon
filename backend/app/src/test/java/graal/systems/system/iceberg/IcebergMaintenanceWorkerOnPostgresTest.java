@@ -87,9 +87,9 @@ class IcebergMaintenanceWorkerOnPostgresTest {
 
         @Override
         public Mono<Void> execute(Tenant tenant, String engineId, String table, TableMaintenance.Operation operation, int retentionDays,
-                                  Integer targetFileSizeMb, Duration timeout) {
+                                  Integer mergeBelowMb, Duration timeout) {
             return Mono.fromRunnable(() -> {
-                this.calls.add(operation.value() + " " + table + " " + retentionDays + " " + targetFileSizeMb);
+                this.calls.add(operation.value() + " " + table + " " + retentionDays + " " + mergeBelowMb);
                 RuntimeException e = this.failures.poll();
                 if (e != null) {
                     throw e;
@@ -100,7 +100,8 @@ class IcebergMaintenanceWorkerOnPostgresTest {
 
     private final ScriptedEngine engine = new ScriptedEngine();
     private final IcebergMaintenanceSettings settings = new IcebergMaintenanceSettings(true, Duration.ofSeconds(1), 4,
-            Duration.ofMinutes(1), Duration.ofMinutes(10), Duration.ofHours(24), Duration.ofMillis(1), Duration.ofMillis(5), 3);
+            Duration.ofMinutes(1), Duration.ofMinutes(10), Duration.ofHours(24), Duration.ofMillis(1), Duration.ofMillis(5), 3,
+            Duration.ofDays(180));
 
     private R2dbcIcebergMaintenanceStore store() {
         return new R2dbcIcebergMaintenanceStore(client);
@@ -319,6 +320,39 @@ class IcebergMaintenanceWorkerOnPostgresTest {
         this.engine.supported = false;
         assertThatThrownBy(() -> ask("acme", "ventes", "optimize")).isInstanceOf(FeatureDisabledException.class);
         assertThatThrownBy(() -> port().latest(tenant("acme"), "ventes", 10).blockLast()).isInstanceOf(FeatureDisabledException.class);
+    }
+
+    @Test
+    @DisplayName("Old finished requests are erased; a recent one and an old queued one stay")
+    void historyRetention() {
+        TableMaintenance old = ask("t1", "a", "optimize");
+        worker().once().block();
+        TableMaintenance recent = ask("t1", "b", "optimize");
+        worker().once().block();
+        TableMaintenance waiting = ask("t1", "c", "optimize");
+        client.sql("update s_system.iceberg_table_maintenance set finished_at = now() - interval '181 days' where id = :id")
+                .bind("id", old.id()).fetch().rowsUpdated().block();
+        client.sql("update s_system.iceberg_table_maintenance set requested_at = now() - interval '400 days' where id = :id")
+                .bind("id", waiting.id()).fetch().rowsUpdated().block();
+
+        // a new worker purges at its first step
+        worker().once().block();
+
+        assertThat(read("t1", "a", old.id())).isNull();
+        assertThat(read("t1", "b", recent.id())).isNotNull();
+        assertThat(read("t1", "c", waiting.id())).isNotNull();
+    }
+
+    @Test
+    @DisplayName("A deleted tenant leaves nothing behind, the others keep theirs")
+    void forgetTenant() {
+        TableMaintenance gone = ask("t1", "a", "optimize");
+        TableMaintenance kept = ask("t2", "a", "optimize");
+
+        port().forgetTenant("t1").block();
+
+        assertThat(read("t1", "a", gone.id())).isNull();
+        assertThat(read("t2", "a", kept.id())).isNotNull();
     }
 
     private static void sleep(long millis) {

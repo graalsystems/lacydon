@@ -90,9 +90,9 @@ public class TrinoTableMaintenance implements IcebergMaintenanceEngineAdapter {
 
     @Override
     public Mono<Void> execute(Tenant tenant, String engineId, String table, TableMaintenance.Operation operation, int retentionDays,
-                              Integer targetFileSizeMb, Duration timeout) {
+                              Integer mergeBelowMb, Duration timeout) {
         return onEngine(tenant, engineId, timeout, (statement, writer) -> {
-            statement.execute(sql(qualified(writer, tenant, table), operation, retentionDays, targetFileSizeMb));
+            statement.execute(sql(qualified(writer, tenant, table), operation, retentionDays, mergeBelowMb));
             // The procedure's metrics are rows: reading them to the end waits for the commit.
             try (ResultSet rs = statement.getResultSet()) {
                 while (rs != null && rs.next()) {
@@ -103,9 +103,9 @@ public class TrinoTableMaintenance implements IcebergMaintenanceEngineAdapter {
         }).then();
     }
 
-    static String sql(String table, TableMaintenance.Operation operation, int retentionDays, Integer targetFileSizeMb) {
+    static String sql(String table, TableMaintenance.Operation operation, int retentionDays, Integer mergeBelowMb) {
         String procedure = switch (operation) {
-            case OPTIMIZE -> targetFileSizeMb == null ? "optimize" : "optimize(file_size_threshold => '" + targetFileSizeMb.intValue() + "MB')";
+            case OPTIMIZE -> mergeBelowMb == null ? "optimize" : "optimize(file_size_threshold => '" + mergeBelowMb.intValue() + "MB')";
             case EXPIRE_SNAPSHOTS -> "expire_snapshots(retention_threshold => '" + retentionDays + "d')";
             case REMOVE_ORPHAN_FILES -> "remove_orphan_files(retention_threshold => '" + retentionDays + "d')";
         };

@@ -26,17 +26,20 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The maintenance loop (ADR 0135), on the leader only: takes a request under a lease, one per tenant at a time (a
  * tenant has one engine), looks for the tenant's running Trino (never starts one), measures the table, runs the
- * operations, measures again. A heartbeat keeps the lease; a worker that loses it stops.
+ * operations, measures again. A heartbeat keeps the lease; a worker that loses it stops. The same loop erases the
+ * history older than its retention, once an hour.
  */
 @Slf4j
 public class IcebergMaintenanceWorker implements DisposableBean {
 
     /** A commit race is run again this many times, then the request fails. */
     static final int CONFLICT_RETRIES = 2;
+    private static final Duration PURGE_EVERY = Duration.ofHours(1);
 
     private final IcebergMaintenanceStore store;
     private final IcebergMaintenanceEngineAdapter engine;
@@ -44,6 +47,7 @@ public class IcebergMaintenanceWorker implements DisposableBean {
     private final LeaderElection leadership;
     private final IcebergMaintenanceSettings settings;
     private volatile Disposable loop;
+    private final AtomicReference<Instant> lastPurge = new AtomicReference<>(Instant.EPOCH);
 
     public IcebergMaintenanceWorker(IcebergMaintenanceStore store, IcebergMaintenanceEngineAdapter engine,
                                     TenantManagerInputPort tenants, LeaderElection leadership, IcebergMaintenanceSettings settings) {
@@ -76,8 +80,29 @@ public class IcebergMaintenanceWorker implements DisposableBean {
         if (!this.leadership.isLeader()) {
             return Mono.empty();
         }
-        return this.store.claim(Instant.now(), this.settings.lease())
+        return purgeHistory(Instant.now())
+                .then(Mono.defer(() -> this.store.claim(Instant.now(), this.settings.lease())))
                 .flatMap(job -> work(job).thenReturn(job));
+    }
+
+    /** At most once an hour; a failure is logged and tried again an hour later, it never holds the queue. */
+    private Mono<Void> purgeHistory(Instant now) {
+        Duration retention = this.settings.historyRetention();
+        Instant last = this.lastPurge.get();
+        if (retention.isZero() || now.isBefore(last.plus(PURGE_EVERY)) || !this.lastPurge.compareAndSet(last, now)) {
+            return Mono.empty();
+        }
+        return this.store.purgeFinished(now.minus(retention))
+                .doOnNext(deleted -> {
+                    if (deleted > 0) {
+                        log.info("Table maintenance: {} finished request(s) older than {} days erased", deleted, retention.toDays());
+                    }
+                })
+                .onErrorResume(e -> {
+                    log.warn("Table maintenance: the old history could not be erased ({})", e.toString());
+                    return Mono.empty();
+                })
+                .then();
     }
 
     private Mono<Void> work(IcebergMaintenanceStore.Job job) {
@@ -134,7 +159,7 @@ public class IcebergMaintenanceWorker implements DisposableBean {
         Mono<Void> operations = Flux.fromIterable(job.operations())
                 .filter(operation -> !done.contains(operation))
                 .concatMap(operation -> this.engine.execute(tenant, engineId, job.table(), operation, job.retentionDays(),
-                                job.targetFileSizeMb(), timeout)
+                                job.mergeBelowMb(), timeout)
                         .retryWhen(Retry.fixedDelay(CONFLICT_RETRIES, this.settings.conflictRetry())
                                 .filter(IcebergMaintenanceEngineAdapter.CommitConflict.class::isInstance)
                                 .onRetryExhaustedThrow((spec, signal) -> signal.failure()))

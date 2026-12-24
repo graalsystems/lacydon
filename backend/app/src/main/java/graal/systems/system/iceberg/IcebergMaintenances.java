@@ -32,7 +32,7 @@ public class IcebergMaintenances implements TableMaintenanceInputPort {
     /** Removing orphan files younger than that can destroy the files of a write in progress: never less. */
     static final int MIN_RETENTION_DAYS = 7;
     static final int MAX_RETENTION_DAYS = 3650;
-    static final int MAX_TARGET_FILE_SIZE_MB = 1024;
+    static final int MAX_MERGE_BELOW_MB = 1024;
     static final int MAX_LATEST = 100;
 
     private final IcebergMaintenanceStore store;
@@ -80,9 +80,9 @@ public class IcebergMaintenances implements TableMaintenanceInputPort {
             if (retention < MIN_RETENTION_DAYS || retention > MAX_RETENTION_DAYS) {
                 throw invalid("retention_days: " + MIN_RETENTION_DAYS + " to " + MAX_RETENTION_DAYS);
             }
-            Integer size = request.targetFileSizeMb();
-            if (size != null && (size < 1 || size > MAX_TARGET_FILE_SIZE_MB)) {
-                throw invalid("target_file_size_mb: 1 to " + MAX_TARGET_FILE_SIZE_MB);
+            Integer size = request.mergeBelowMb();
+            if (size != null && (size < 1 || size > MAX_MERGE_BELOW_MB)) {
+                throw invalid("merge_below_mb: 1 to " + MAX_MERGE_BELOW_MB);
             }
             return this.store.insert(tenant.getId(), table, operations, retention, size, requestedBy, Instant.now())
                     .switchIfEmpty(Mono.error(() -> StandardErrorCodes.TABLE_MAINTENANCE_ACTIVE.conflict(table)))
@@ -99,6 +99,12 @@ public class IcebergMaintenances implements TableMaintenanceInputPort {
     @Override
     public Mono<TableMaintenance> find(Tenant tenant, String table, String id) {
         return available().then(Mono.defer(() -> this.store.find(tenant.getId(), table, id)));
+    }
+
+    /** Not behind the switch: the history of a deleted tenant goes even while the function is off. */
+    @Override
+    public Mono<Void> forgetTenant(String tenantId) {
+        return this.store.forgetTenant(tenantId).then();
     }
 
     @Override

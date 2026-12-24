@@ -22,14 +22,18 @@ import java.time.Duration;
  * @param engineRetry      delay before looking again for a running engine
  * @param conflictRetry    delay before running again an operation that lost a commit race
  * @param maxTakeovers     beyond that many lost workers, the request fails
+ * @param historyRetention how long a finished request is kept; zero: for ever
  */
 public record IcebergMaintenanceSettings(boolean enabled, Duration interval, int concurrency, Duration statementTimeout,
                                          Duration lease, Duration engineWait, Duration engineRetry, Duration conflictRetry,
-                                         int maxTakeovers) {
+                                         int maxTakeovers, Duration historyRetention) {
 
     public IcebergMaintenanceSettings {
         if (concurrency < 1) {
             throw new IllegalArgumentException("graal.iceberg.maintenance.concurrency: at least 1, got " + concurrency);
+        }
+        if (historyRetention.isNegative()) {
+            throw new IllegalArgumentException("graal.iceberg.maintenance.history-retention-days: 0 or more");
         }
         if (statementTimeout.toSeconds() < 1 || lease.toSeconds() < 3 || interval.toMillis() < 1) {
             throw new IllegalArgumentException("graal.iceberg.maintenance: statement-timeout, lease and interval must be positive");
@@ -39,6 +43,7 @@ public record IcebergMaintenanceSettings(boolean enabled, Duration interval, int
     /** The default values (those of {@code application.yml}). */
     public static IcebergMaintenanceSettings defaults() {
         return new IcebergMaintenanceSettings(true, Duration.ofSeconds(10), 4, Duration.ofHours(1), Duration.ofMinutes(10),
-                Duration.ofHours(24), Duration.ofMinutes(1), Duration.ofSeconds(30), 3);
+                Duration.ofHours(24), Duration.ofMinutes(1), Duration.ofSeconds(30), 3,
+                Duration.ofDays(180));
     }
 }

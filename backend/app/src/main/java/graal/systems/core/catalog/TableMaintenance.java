@@ -23,7 +23,7 @@ import java.util.Locale;
 public record TableMaintenance(String id,
                                List<Operation> operations,
                                @JsonProperty("retention_days") Integer retentionDays,
-                               @JsonProperty("target_file_size_mb") Integer targetFileSizeMb,
+                               @JsonProperty("merge_below_mb") Integer mergeBelowMb,
                                State state,
                                @JsonProperty("requested_by") String requestedBy,
                                @JsonProperty("requested_at") Instant requestedAt,
@@ -70,7 +70,7 @@ public record TableMaintenance(String id,
     }
 
     /** What is asked; {@code null} retention or size: the default. The operations as text: the port validates them. */
-    public record Request(List<String> operations, Integer retentionDays, Integer targetFileSizeMb) {
+    public record Request(List<String> operations, Integer retentionDays, Integer mergeBelowMb) {
     }
 
     /** The current snapshot of the table (data files, their bytes) and the length of its history. */

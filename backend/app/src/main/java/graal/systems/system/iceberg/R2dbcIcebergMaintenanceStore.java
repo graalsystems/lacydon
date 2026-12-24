@@ -34,7 +34,7 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
     static final int MAX_ERROR = 1000;
 
     private static final String COLUMNS = "id, tenant_id, table_name, operations, done_operations, retention_days, "
-            + "target_file_size_mb, state, requested_by, requested_at, started_at, finished_at, waiting_engine, takeovers, holder, "
+            + "merge_below_mb, state, requested_by, requested_at, started_at, finished_at, waiting_engine, takeovers, holder, "
             + "before_data_files, before_total_bytes, before_snapshots, after_data_files, after_total_bytes, after_snapshots, last_error";
 
     private final DatabaseClient db;
@@ -45,9 +45,9 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
 
     @Override
     public Mono<TableMaintenance> insert(String tenantId, String table, List<TableMaintenance.Operation> operations, int retentionDays,
-                                         Integer targetFileSizeMb, String requestedBy, Instant now) {
+                                         Integer mergeBelowMb, String requestedBy, Instant now) {
         return this.db.sql("insert into s_system.iceberg_table_maintenance (id, tenant_id, table_name, operations, retention_days, "
-                        + "target_file_size_mb, state, requested_by, requested_at, next_attempt_at, waiting_engine, takeovers) "
+                        + "merge_below_mb, state, requested_by, requested_at, next_attempt_at, waiting_engine, takeovers) "
                         + "values (:id, :tenant_id, :table_name, :operations, :retention, :size, 'queued', :by, :now, :now, false, 0) "
                         + "returning " + COLUMNS)
                 .bind("id", UUID.randomUUID().toString())
@@ -55,7 +55,7 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
                 .bind("table_name", table)
                 .bind("operations", join(operations))
                 .bind("retention", retentionDays)
-                .bind("size", fromOrEmpty(targetFileSizeMb, Integer.class))
+                .bind("size", fromOrEmpty(mergeBelowMb, Integer.class))
                 .bind("by", fromOrEmpty(StringUtils.left(requestedBy, 255), String.class))
                 .bind("now", utc(now))
                 .map(row -> view(row))
@@ -175,6 +175,21 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
                 .bind("error", StringUtils.left(StringUtils.defaultString(error), MAX_ERROR)), job).then();
     }
 
+    @Override
+    public Mono<Long> purgeFinished(Instant finishedBefore) {
+        return this.db.sql("delete from s_system.iceberg_table_maintenance "
+                        + "where state in ('succeeded', 'failed', 'cancelled') and finished_at < :before")
+                .bind("before", utc(finishedBefore))
+                .fetch().rowsUpdated();
+    }
+
+    @Override
+    public Mono<Long> forgetTenant(String tenantId) {
+        return this.db.sql("delete from s_system.iceberg_table_maintenance where tenant_id = :tenant_id")
+                .bind("tenant_id", tenantId)
+                .fetch().rowsUpdated();
+    }
+
     private static Mono<Boolean> own(DatabaseClient.GenericExecuteSpec spec, Job job) {
         return spec.bind("id", job.id()).bind("holder", job.holder()).fetch().rowsUpdated().map(n -> n > 0);
     }
@@ -199,7 +214,7 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
         done.addAll(split(row.get("done_operations", String.class)));
         return new Job(row.get("id", String.class), row.get("tenant_id", String.class), row.get("table_name", String.class),
                 split(row.get("operations", String.class)), done, row.get("retention_days", Integer.class),
-                row.get("target_file_size_mb", Integer.class), instant(row, "requested_at"), instant(row, "started_at") != null,
+                row.get("merge_below_mb", Integer.class), instant(row, "requested_at"), instant(row, "started_at") != null,
                 measure(row, "before"), row.get("takeovers", Integer.class), row.get("holder", String.class));
     }
 
@@ -207,7 +222,7 @@ public class R2dbcIcebergMaintenanceStore implements IcebergMaintenanceStore {
         Instant started = instant(row, "started_at");
         Instant finished = instant(row, "finished_at");
         return new TableMaintenance(row.get("id", String.class), split(row.get("operations", String.class)),
-                row.get("retention_days", Integer.class), row.get("target_file_size_mb", Integer.class),
+                row.get("retention_days", Integer.class), row.get("merge_below_mb", Integer.class),
                 TableMaintenance.State.valueOf(row.get("state", String.class).toUpperCase(java.util.Locale.ROOT)),
                 row.get("requested_by", String.class), instant(row, "requested_at"), started, finished,
                 started == null || finished == null ? null : Duration.between(started, finished).toMillis(),

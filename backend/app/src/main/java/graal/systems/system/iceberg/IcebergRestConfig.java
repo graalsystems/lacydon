@@ -167,9 +167,10 @@ public class IcebergRestConfig {
             @Value("${graal.iceberg.maintenance.engine-wait:PT24H}") java.time.Duration engineWait,
             @Value("${graal.iceberg.maintenance.engine-retry:PT1M}") java.time.Duration engineRetry,
             @Value("${graal.iceberg.maintenance.conflict-retry:PT30S}") java.time.Duration conflictRetry,
-            @Value("${graal.iceberg.maintenance.max-takeovers:3}") int maxTakeovers) {
+            @Value("${graal.iceberg.maintenance.max-takeovers:3}") int maxTakeovers,
+            @Value("${graal.iceberg.maintenance.history-retention-days:180}") int historyRetentionDays) {
         return new IcebergMaintenanceSettings(enabled, interval, concurrency, statementTimeout, lease, engineWait, engineRetry,
-                conflictRetry, maxTakeovers);
+                conflictRetry, maxTakeovers, java.time.Duration.ofDays(historyRetentionDays));
     }
 
     @Bean

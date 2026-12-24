@@ -28,11 +28,11 @@ public interface IcebergMaintenanceEngineAdapter {
     Mono<TableMaintenance.Measure> measure(Tenant tenant, String engineId, String table, Duration timeout);
 
     /**
-     * One table procedure. {@code targetFileSizeMb} only for {@code optimize}, {@code retentionDays} only for the
+     * One table procedure. {@code mergeBelowMb} only for {@code optimize}, {@code retentionDays} only for the
      * destructive ones.
      */
     Mono<Void> execute(Tenant tenant, String engineId, String table, TableMaintenance.Operation operation, int retentionDays,
-                       Integer targetFileSizeMb, Duration timeout);
+                       Integer mergeBelowMb, Duration timeout);
 
     /** Another writer committed first: the operation can be run again. */
     class CommitConflict extends RuntimeException {
