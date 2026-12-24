@@ -10,6 +10,9 @@ package graal.systems.notification.api;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.User;
+import graal.systems.notification.adapter.UserRepositoryAdapter;
+import graal.systems.security.rbac.RbacService;
 import graal.systems.notification.Notification;
 import graal.systems.notification.port.NotificationManagerInputPort;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,9 +46,14 @@ class NotificationHandlerSendTest {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
         Mockito.when(this.tenants.getTenant(ArgumentMatchers.any())).thenReturn(Mono.just(tenant));
+        RbacService rbac = Mockito.mock(RbacService.class);
+        Mockito.when(rbac.doIfPermission(ArgumentMatchers.any(Tenant.class), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenAnswer(call -> call.getArgument(4));
+        UserRepositoryAdapter users = Mockito.mock(UserRepositoryAdapter.class);
+        Mockito.when(users.findUserById(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.just(new User()));
         this.client = WebTestClient.bindToRouterFunction(new RestApiConfig(JsonMapper.builder().build())
                 .notificationApiRouterFunction(Mockito.mock(MessageHandler.class),
-                        new NotificationHandler(this.tenants, this.notifications),
+                        new NotificationHandler(this.tenants, this.notifications, rbac, users),
                         Mockito.mock(VerificationHandler.class))).build();
     }
 

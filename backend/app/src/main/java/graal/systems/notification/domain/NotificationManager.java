@@ -101,7 +101,6 @@ public class NotificationManager implements NotificationManagerInputPort {
 
     @Override
     public Mono<Void> sendNotification(Tenant tenant, Notification notification) {
-        // TODO from application/admin only
         if (StringUtils.isBlank(notification.getTo())) {
             // The old map filed it under the key `null`, where nobody ever read it.
             log.warn("Notification without a recipient ignored");
