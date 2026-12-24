@@ -49,6 +49,7 @@ ApplyHandler
 ApplyManager
 ApplyRestApiConfig
 ApprovalStepExecutor
+AssignmentExpirySweeper
 AssistantHandler
 AssistantManager
 AuditActionHandler
