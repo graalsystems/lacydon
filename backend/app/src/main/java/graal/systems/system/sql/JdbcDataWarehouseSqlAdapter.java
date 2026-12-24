@@ -322,7 +322,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
         for (List<String> name : names) {
             if (name.size() != 3 || !isReadable(readable, name.get(0), name.get(1), name.get(2))) {
-                throw unreadableTable();
+                throw unreadableTable(name);
             }
         }
     }
@@ -336,7 +336,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
 
     private String showColumnsOf(List<String> table, Set<TableEngine> readable) {
         if (table.size() != 3 || !isReadable(readable, table.get(0), table.get(1), table.get(2))) {
-            throw unreadableTable();
+            throw unreadableTable(table);
         }
         return "SHOW COLUMNS FROM " + quote(table.get(0)) + "." + quote(table.get(1)) + "." + quote(table.get(2));
     }
@@ -764,9 +764,21 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return node != null && node.isString() && !node.stringValue().isBlank() ? node.stringValue() : null;
     }
 
-    /** One refusal for a table the caller cannot read and for one that does not exist; it names neither (ADR 0131). */
+    /**
+     * One refusal for a table the caller cannot read and for one that does not exist (ADR 0131). This one names no
+     * table: it is for what the engine found and the text does not say (the tables behind a view).
+     */
     static RuntimeException unreadableTable() {
-        return new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError());
+        return tableRefusal("a table of this query", "");
+    }
+
+    /** The same, naming a table the caller wrote themself: their text says nothing about what exists. */
+    private static RuntimeException unreadableTable(List<String> written) {
+        return tableRefusal(String.join(".", written), written.size() == 3 ? "" : ": write tables as catalog.schema.table");
+    }
+
+    private static RuntimeException tableRefusal(String table, String advice) {
+        return new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError(table, advice));
     }
 
     private static RuntimeException forbidden(String reason) {

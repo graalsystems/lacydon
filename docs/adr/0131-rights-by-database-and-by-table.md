@@ -32,7 +32,9 @@ organization. The documentation said rights went down to the table.
    - tables are written `catalog.schema.table` in the lake catalog. Table functions, inline functions, session
      properties and anything the parser cannot read are refused;
    - an unreadable table, an unknown one, another catalog, `information_schema`, `system` and the metadata table
-     of an unreadable table get **one refusal message**;
+     of an unreadable table get **one refusal**: one code (`DATAWAREHOUSE_TABLE_FORBIDDEN`, 403) and the same words
+     whether the table exists or not. It names the first such table of the text, as the caller wrote it; a table the
+     text does not name (behind a view) is never named;
    - `SHOW TABLES`, `SHOW COLUMNS` and `GET /datawarehouses/{id}/tables` answer with the readable tables only.
 6. Previews, snapshots and statistics of a table follow the right on the table.
 7. **The engine asks the catalog** through an input port of the catalog context (`TableAccessInputPort`): may
@@ -47,7 +49,7 @@ not told about database and table rights. Lineage stays visible by layer.
 
 ## Consequences
 
-- A principal limited to tables writes three-part names in SQL; the message does not say which table stopped the
+- A principal limited to tables writes three-part names in SQL; the refusal says which name of theirs stopped the
   statement.
 - The trino-grammar version must follow the engine image.
 - Views of the REST catalog are disabled on the dedicated engine

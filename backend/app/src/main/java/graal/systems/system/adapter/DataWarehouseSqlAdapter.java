@@ -61,7 +61,7 @@ public interface DataWarehouseSqlAdapter {
      */
     default Mono<DataWarehouseQueryResult> queryRestricted(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
                                                            SqlStatement statement, int page, int size, Set<TableEngine> readable) {
-        return Mono.error(new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError()));
+        return Mono.error(new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError("a table of this query", "")));
     }
 
     /**

@@ -95,7 +95,7 @@ curl -s -X POST "$GRAAL_API/datawarehouses/$WAREHOUSE_ID/queries" \
 The operation accepts **one read statement** only (`SELECT`, `WITH`, `VALUES`, `SHOW`, `DESCRIBE`,
 `EXPLAIN` without `ANALYZE`); `limit` is the page size, `page` starts at 0 and `truncated` says more
 rows follow. With rights on some databases or tables only, a query runs when you can read every table
-it names, written `iceberg.schema.table`. The full walkthrough, from a CSV file to the query, is in the guide
+it names, written `iceberg.schema.table`; a refusal says which one stopped it. The full walkthrough, from a CSV file to the query, is in the guide
 [Ingest a CSV and query it in SQL](/en/docs/data-platform/guides/csv-to-sql).
 
 ## Managed stores: graph, vectors, search

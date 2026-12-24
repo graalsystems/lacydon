@@ -72,7 +72,10 @@ class TableRightsSqlTest {
     @DisplayName("plan: a view appears as the table it reads")
     void aViewIsUnfolded() {
         assertThatCode(() -> check(plan("t-view"), Set.of(CLIENTS))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> check(plan("t-view"), Set.of(ORDERS))).isInstanceOf(ForbiddenException.class);
+        // The table behind the view is not in the caller's text: never named.
+        assertThatThrownBy(() -> check(plan("t-view"), Set.of(ORDERS)))
+                .isInstanceOfSatisfying(ForbiddenException.class, e -> assertThat(e.getError().getMessage())
+                        .isEqualTo("You cannot read a table of this query, or it does not exist"));
     }
 
     @Test
@@ -104,13 +107,28 @@ class TableRightsSqlTest {
             "SELECT * FROM t_x.orders",
             "SELECT * FROM orders",
             "SELECT * FROM iceberg.t_x.orders WHERE custkey IN (SELECT custkey FROM iceberg.t_x.clients)"})
-    @DisplayName("names: one refusal for an unreadable table, an unknown one and what is outside the lake")
+    @DisplayName("names: one code for an unreadable table, an unknown one and what is outside the lake")
     void oneRefusal(String sql) {
         assertThatThrownBy(() -> this.adapter.checkNamedTables(sql, Set.of(ORDERS)))
                 .isInstanceOfSatisfying(ForbiddenException.class, e -> {
                     assertThat(e.getError().getCode()).isEqualTo("DATAWAREHOUSE_TABLE_FORBIDDEN");
-                    assertThat(e.getError().getMessage()).isEqualTo("You cannot read a table of this query, or it does not exist");
+                    assertThat(e.getError().getMessage()).startsWith("You cannot read ").contains(", or it does not exist");
                 });
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "SELECT * FROM iceberg.t_x.orders o JOIN iceberg.t_x.clients c ON o.custkey = c.custkey"
+                    + "|You cannot read iceberg.t_x.clients, or it does not exist",
+            "SELECT * FROM iceberg.t_x.orders o JOIN ICEBERG.T_X.Nope c ON o.custkey = c.custkey"
+                    + "|You cannot read iceberg.t_x.nope, or it does not exist",
+            "SELECT * FROM iceberg.t_x.orders, t_x.clients"
+                    + "|You cannot read t_x.clients, or it does not exist: write tables as catalog.schema.table",
+            "SELECT * FROM orders|You cannot read orders, or it does not exist: write tables as catalog.schema.table"})
+    @DisplayName("names: the refusal names the first unreadable table as the caller wrote it, existing or not")
+    void theRefusalNamesTheCallersTable(String sql, String message) {
+        assertThatThrownBy(() -> this.adapter.checkNamedTables(sql, Set.of(ORDERS)))
+                .isInstanceOfSatisfying(ForbiddenException.class, e -> assertThat(e.getError().getMessage()).isEqualTo(message));
     }
 
     @ParameterizedTest
@@ -150,7 +168,8 @@ class TableRightsSqlTest {
     void showColumns() {
         StepVerifier.create(this.adapter.queryRestricted(tenant(), dedicated(), null,
                         ReadOnlySqlClassifier.classify("SHOW COLUMNS FROM iceberg.t_x.clients"), 0, 10, Set.of(ORDERS)))
-                .verifyError(ForbiddenException.class);
+                .verifyErrorSatisfies(e -> assertThat(((ForbiddenException) e).getError().getMessage())
+                        .isEqualTo("You cannot read iceberg.t_x.clients, or it does not exist"));
     }
 
     private static Tenant tenant() {

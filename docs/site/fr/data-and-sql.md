@@ -97,7 +97,7 @@ curl -s -X POST "$GRAAL_API/datawarehouses/$WAREHOUSE_ID/queries" \
 L'opération n'accepte qu'**une instruction de lecture** (`SELECT`, `WITH`, `VALUES`, `SHOW`,
 `DESCRIBE`, `EXPLAIN` sans `ANALYZE`) ; `limit` est la taille de page, `page` commence à 0 et
 `truncated` dit qu'il reste des lignes. Avec des droits sur quelques bases ou tables seulement, une requête
-s'exécute quand vous pouvez lire toutes les tables qu'elle nomme, écrites `iceberg.schema.table`. Le parcours complet, du fichier CSV à la requête, est dans le
+s'exécute quand vous pouvez lire toutes les tables qu'elle nomme, écrites `iceberg.schema.table` ; un refus dit laquelle l'a arrêtée. Le parcours complet, du fichier CSV à la requête, est dans le
 guide [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to-sql).
 
 ## Magasins gérés : graphe, vecteurs, recherche

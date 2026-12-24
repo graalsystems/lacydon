@@ -160,7 +160,7 @@ class CatalogTableRightsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("SQL: an unreadable table and an unknown one are refused alike, 403 with a code of their own, naming neither")
+    @DisplayName("SQL: an unreadable table and an unknown one are refused alike, 403 with a code of their own")
     void sqlRefusesAnUnreadableTableAndAnUnknownOneAlike() {
         assertStatus(share(this.owner, this.member, "user", this.table), 201);
         String warehouse = "tr-dw-" + this.run;
@@ -173,7 +173,8 @@ class CatalogTableRightsContextTest extends FullContextTest {
         for (String name : List.of("unreadable", "unknown")) {
             EntityExchangeResult<String> refused = query(this.member, warehouse, "SELECT * FROM iceberg.ns." + name);
             assertStatus(refused, 403);
-            assertThat(refused.getResponseBody()).contains("DATAWAREHOUSE_TABLE_FORBIDDEN").doesNotContain(name);
+            assertThat(refused.getResponseBody()).contains("DATAWAREHOUSE_TABLE_FORBIDDEN",
+                    "You cannot read iceberg.ns." + name + ", or it does not exist");
         }
     }
 
