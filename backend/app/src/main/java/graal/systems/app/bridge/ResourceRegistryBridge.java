@@ -36,6 +36,7 @@ import graal.systems.system.adapter.WorkflowRepositoryAdapter;
 import graal.systems.system.adapter.WorkspaceRepositoryAdapter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.LinkedHashMap;
@@ -50,6 +51,8 @@ import java.util.function.BiFunction;
  * the resource is read in its context's repository, bounded to the tenant, without a permission check (the
  * right to share is checked beforehand, by {@code RoleManager}).
  *
+ * <p>A catalog resource is a layer, a database or a table (ADR 0131): the only type with ancestors.</p>
+ *
  * <p>The repositories are resolved at call time ({@link ObjectProvider}): a context switched off by its flag
  * does not bring startup down, and an assignment on one of its resources answers 501
  * {@code feature_disabled} (rule 2).</p>
@@ -58,6 +61,7 @@ import java.util.function.BiFunction;
 public class ResourceRegistryBridge implements ResourceRegistryAdapter {
 
     private final Map<String, BiFunction<Tenant, String, Mono<?>>> finders = new LinkedHashMap<>();
+    private final ObjectProvider<LayerRepositoryAdapter> layers;
 
     public ResourceRegistryBridge(ObjectProvider<ProjectRepositoryAdapter> projects,
                                   ObjectProvider<JobRepositoryAdapter> jobs,
@@ -98,9 +102,9 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
         put(CommonActions.DEVICE, devices, (a, t, id) -> a.findDeviceById(t, id));
         put(CommonActions.ENROLLMENT, enrollments, (a, t, id) -> a.findEnrollmentById(t, id));
         put(CommonActions.BRIDGE, bridges, (a, t, id) -> a.findBridgeById(t, id));
-        // A catalog layer is designated by its id (MetaManager: CATALOG on layer.getId()); the repository
-        // also searches by name, hence the comparison.
-        put(CommonActions.CATALOG, layers, (a, t, id) -> a.findLayerByIdOrName(t, id).filter(l -> id.equals(l.getId())));
+        // A layer, a database or a table, designated by its id (MetaManager: CATALOG on the id).
+        this.layers = layers;
+        put(CommonActions.CATALOG, layers, (a, t, id) -> a.findCatalogAncestors(t, id));
         put(CommonActions.IDENTITY, identities, (a, t, id) -> a.findIdentityById(t, id));
         put(CommonActions.GROUP, groups, (a, t, id) -> a.findGroupById(t, id));
         put(CommonActions.USER, users, (a, t, id) -> a.findUserById(t, id));
@@ -125,6 +129,17 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
     /** The accepted types, sorted (the error message and the tests name them). */
     public java.util.SortedSet<String> types() {
         return new TreeSet<>(this.finders.keySet());
+    }
+
+    @Override
+    public Flux<String> ancestors(Tenant tenant, String resourceType, String resourceId) {
+        if (!CommonActions.CATALOG.equals(resourceType)) {
+            return Flux.empty();
+        }
+        // The context switched off: nothing to inherit; exists() answers 501 for the write itself.
+        return Mono.justOrEmpty(this.layers.getIfAvailable())
+                .flatMap(a -> a.findCatalogAncestors(tenant, resourceId))
+                .flatMapIterable(ids -> ids);
     }
 
     @Override

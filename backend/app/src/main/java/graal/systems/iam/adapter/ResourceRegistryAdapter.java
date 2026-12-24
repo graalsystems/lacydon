@@ -10,6 +10,7 @@ package graal.systems.iam.adapter;
  */
 
 import graal.systems.core.Tenant;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -26,4 +27,13 @@ public interface ResourceRegistryAdapter {
      * {@code WRONG_TYPE_PARAMETER} which names {@code resource_type}.
      */
     Mono<Boolean> exists(Tenant tenant, String resourceType, String resourceId);
+
+    /**
+     * The resources that contain this one and whose {@code /<type>/grant} holder may therefore share it (a
+     * catalog table: its database and its layer, ADR 0131). Empty for a flat resource and for an unknown id,
+     * which tells a caller without the permission nothing about existence.
+     */
+    default Flux<String> ancestors(Tenant tenant, String resourceType, String resourceId) {
+        return Flux.empty();
+    }
 }
